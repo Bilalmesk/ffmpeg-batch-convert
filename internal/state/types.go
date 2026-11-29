@@ -60,6 +60,7 @@ type BatchRequest struct {
 	Config     config.Config `json:"config"`
 	SaveConfig bool          `json:"saveConfig,omitempty"`
 	FileCount  int           `json:"fileCount,omitempty"`
+	Truncated  bool          `json:"truncated,omitempty"`
 }
 
 // WorkflowRequest freezes a validated workflow document and its run inputs.

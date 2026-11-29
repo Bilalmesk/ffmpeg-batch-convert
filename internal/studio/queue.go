@@ -19,24 +19,90 @@ func (s *Studio) EnqueueBatch(ctx context.Context, req state.BatchRequest) (Enqu
 	if err := req.Config.Validate(); err != nil {
 		return EnqueueResult{}, err
 	}
-	if len(req.Files) == 0 {
-		return EnqueueResult{}, engine.ErrNoFiles
+	if len(req.Files) == 0 && strings.TrimSpace(req.Dir) != "" {
+		req.Files = []string{req.Dir}
 	}
-	if req.Dir == "" {
-		req.Dir = filepath.Dir(req.Files[0])
+	if err := s.freezeBatchInputs(&req); err != nil {
+		return EnqueueResult{}, err
 	}
-	if req.FileCount == 0 {
-		req.FileCount = len(req.Files)
-	}
+	count := req.FileCount
 	item := &state.WorkItem{
 		ID:        s.newID("work"),
 		Kind:      state.WorkBatch,
 		Status:    state.WorkQueued,
-		Title:     fmt.Sprintf("%s · %d %s", titleCase(string(req.Config.Mode)), len(req.Files), fileWord(len(req.Files))),
+		Title:     fmt.Sprintf("%s · %d %s", titleCase(string(req.Config.Mode)), count, fileWord(count)),
 		CreatedAt: s.now(),
 		Batch:     &req,
 	}
 	return s.enqueue(item)
+}
+
+const maxBatchFiles = 10_000
+
+// freezeBatchInputs expands directories at enqueue time and stores the exact
+// file list, so a queued batch cannot change when the folder changes later.
+func (s *Studio) freezeBatchInputs(req *state.BatchRequest) error {
+	seen := make(map[string]bool)
+	var files []string
+	total := 0
+	for _, input := range req.Files {
+		abs, err := filepath.Abs(input)
+		if err != nil {
+			return fmt.Errorf("resolve %s: %w", input, err)
+		}
+		info, err := os.Stat(abs)
+		if err != nil {
+			key := strings.ToLower(filepath.Clean(abs))
+			if !seen[key] {
+				seen[key] = true
+				total++
+				if len(files) < maxBatchFiles {
+					files = append(files, abs)
+				}
+			}
+			continue
+		}
+		if info.IsDir() {
+			if req.Dir == "" {
+				req.Dir = abs
+			}
+			candidates, err := engine.Scan(abs, req.Config.Recursive, engine.ScanExtensions(req.Config))
+			if err != nil {
+				return err
+			}
+			for _, candidate := range candidates {
+				key := strings.ToLower(filepath.Clean(candidate.Path))
+				if seen[key] {
+					continue
+				}
+				seen[key] = true
+				total++
+				if len(files) < maxBatchFiles {
+					files = append(files, candidate.Path)
+				}
+			}
+			continue
+		}
+		key := strings.ToLower(filepath.Clean(abs))
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		total++
+		if len(files) < maxBatchFiles {
+			files = append(files, abs)
+		}
+	}
+	if len(files) == 0 {
+		return engine.ErrNoFiles
+	}
+	if req.Dir == "" {
+		req.Dir = filepath.Dir(files[0])
+	}
+	req.Files = files
+	req.FileCount = total
+	req.Truncated = total > len(files)
+	return nil
 }
 
 // EnqueueWorkflow freezes a validated workflow document and appends it.
@@ -83,10 +149,14 @@ func (s *Studio) enqueue(item *state.WorkItem) (EnqueueResult, error) {
 
 	if err := s.saveState(); err != nil {
 		s.mu.Lock()
-		if len(s.queue) > 0 && s.queue[len(s.queue)-1].ID == item.ID {
-			s.queue = s.queue[:len(s.queue)-1]
+		for i := range s.queue {
+			if s.queue[i].ID == item.ID {
+				s.queue = append(s.queue[:i], s.queue[i+1:]...)
+				break
+			}
 		}
 		s.mu.Unlock()
+		s.noteStateFailure(err)
 		return EnqueueResult{}, fmt.Errorf("save queue: %w", err)
 	}
 	queue := s.Queue()
@@ -161,6 +231,9 @@ func (s *Studio) finish(item *state.WorkItem, status state.WorkStatus, errText s
 	item.Status = status
 	item.FinishedAt = &now
 	item.Error = errText
+	if item.Kind == state.WorkWorkflow && item.WorkflowRunID != "" {
+		delete(s.workflowProgressAt, item.WorkflowRunID)
+	}
 	if s.active == item {
 		s.active = nil
 	}
@@ -180,9 +253,15 @@ func (s *Studio) finish(item *state.WorkItem, status state.WorkStatus, errText s
 // SetPaused stops or resumes starting queued work. The active item continues.
 func (s *Studio) SetPaused(paused bool) error {
 	s.mu.Lock()
+	previous := s.paused
 	s.paused = paused
+	s.pausedByErr = false
 	s.mu.Unlock()
 	if err := s.saveState(); err != nil {
+		s.mu.Lock()
+		s.paused = previous
+		s.mu.Unlock()
+		s.noteStateFailure(err)
 		return err
 	}
 	queue := s.Queue()
@@ -196,6 +275,8 @@ func (s *Studio) SetPaused(paused bool) error {
 // DeleteQueued cancels a queued item and moves it to history.
 func (s *Studio) DeleteQueued(id string) error {
 	s.mu.Lock()
+	previousQueue := append([]state.WorkItem(nil), s.queue...)
+	previousHistory := append([]state.WorkItem(nil), s.history...)
 	index := -1
 	for i, item := range s.queue {
 		if item.ID == id {
@@ -220,6 +301,11 @@ func (s *Studio) DeleteQueued(id string) error {
 	s.mu.Unlock()
 
 	if err := s.saveState(); err != nil {
+		s.mu.Lock()
+		s.queue = previousQueue
+		s.history = previousHistory
+		s.mu.Unlock()
+		s.noteStateFailure(err)
 		return err
 	}
 	queue := s.Queue()
@@ -230,6 +316,7 @@ func (s *Studio) DeleteQueued(id string) error {
 // Promote moves a queued item to the front.
 func (s *Studio) Promote(id string) error {
 	s.mu.Lock()
+	previous := append([]state.WorkItem(nil), s.queue...)
 	index := -1
 	for i, item := range s.queue {
 		if item.ID == id {
@@ -247,6 +334,10 @@ func (s *Studio) Promote(id string) error {
 	s.mu.Unlock()
 
 	if err := s.saveState(); err != nil {
+		s.mu.Lock()
+		s.queue = previous
+		s.mu.Unlock()
+		s.noteStateFailure(err)
 		return err
 	}
 	queue := s.Queue()
@@ -278,12 +369,12 @@ func (s *Studio) Retry(id string) (EnqueueResult, error) {
 		if item.Batch == nil {
 			return EnqueueResult{}, errors.New("work item has no batch request")
 		}
-		return s.EnqueueBatch(context.Background(), *item.Batch)
+		return s.EnqueueBatch(s.ctx, *item.Batch)
 	case state.WorkWorkflow:
 		if item.Workflow == nil {
 			return EnqueueResult{}, errors.New("work item has no workflow request")
 		}
-		return s.EnqueueWorkflow(context.Background(), *item.Workflow)
+		return s.EnqueueWorkflow(s.ctx, *item.Workflow)
 	default:
 		return EnqueueResult{}, errors.New("unknown work kind")
 	}

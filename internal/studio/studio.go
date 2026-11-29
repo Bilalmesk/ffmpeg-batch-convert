@@ -47,6 +47,7 @@ type Studio struct {
 	active             *state.WorkItem
 	history            []state.WorkItem
 	paused             bool
+	pausedByErr        bool
 	warning            string
 	stateWarning       string
 	warnings           []string
@@ -197,7 +198,10 @@ func (s *Studio) SaveState() error {
 		return err
 	}
 	s.mu.Lock()
-	s.paused = false
+	if s.pausedByErr {
+		s.paused = false
+		s.pausedByErr = false
+	}
 	s.stateWarning = ""
 	queue := s.queueLocked()
 	s.mu.Unlock()
@@ -241,8 +245,10 @@ func (s *Studio) workView(item state.WorkItem, position int) WorkView {
 				summary := snapshot.RunSummary
 				view.Run = &summary
 			}
-		} else if active := s.batches.Active(); active != nil {
-			view.Run = active
+		} else if item.Status == state.WorkRunning {
+			if active := s.batches.Active(); active != nil {
+				view.Run = active
+			}
 		}
 	}
 	if item.Kind == state.WorkWorkflow && item.WorkflowRunID != "" {
@@ -298,12 +304,41 @@ func (s *Studio) saveState() error {
 	return nil
 }
 
+func (s *Studio) noteStateFailure(err error) {
+	s.mu.Lock()
+	s.stateWarning = "state could not be saved: " + err.Error()
+	if !s.paused {
+		s.pausedByErr = true
+	}
+	s.paused = true
+	s.mu.Unlock()
+	queue := s.Queue()
+	s.emit(Event{Type: "queue.updated", Queue: &queue, Level: "error"})
+}
+
+func (s *Studio) snapshotFailure(err error) {
+	s.mu.Lock()
+	s.stateWarning = "snapshot could not be saved: " + err.Error()
+	if !s.paused {
+		s.pausedByErr = true
+	}
+	s.paused = true
+	s.mu.Unlock()
+	s.emit(Event{Type: "state.error", Level: "error", Message: err.Error()})
+	queue := s.Queue()
+	s.emit(Event{Type: "queue.updated", Queue: &queue, Level: "error"})
+}
+
 func (s *Studio) persistAndPause() {
 	if err := s.saveState(); err != nil {
 		s.mu.Lock()
+		if !s.paused {
+			s.pausedByErr = true
+		}
 		s.paused = true
 		s.mu.Unlock()
-		s.emit(Event{Type: "queue.updated", Queue: s.queueLocked(), Level: "error"})
+		queue := s.Queue()
+		s.emit(Event{Type: "queue.updated", Queue: &queue, Level: "error"})
 	}
 }
 

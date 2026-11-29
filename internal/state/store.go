@@ -122,7 +122,11 @@ func (s *Store) SaveRun(run *engine.RunSnapshot) error {
 	if len(copy.Log) > logLimit {
 		copy.Log = append([]engine.LogEntry(nil), copy.Log[len(copy.Log)-logLimit:]...)
 	}
-	return writeJSON(filepath.Join(s.dir, "runs", run.ID+".json"), copy, 0o600)
+	if err := writeJSON(filepath.Join(s.dir, "runs", run.ID+".json"), copy, 0o600); err != nil {
+		return err
+	}
+	pruneJSONDir(filepath.Join(s.dir, "runs"), historyLimit)
+	return nil
 }
 
 // LoadRuns reads every run snapshot, skipping corrupt files with a warning.
@@ -166,7 +170,11 @@ func (s *Store) SaveWorkflowRun(run *WorkflowRun) error {
 	if len(copy.Log) > logLimit {
 		copy.Log = append([]engine.LogEntry(nil), copy.Log[len(copy.Log)-logLimit:]...)
 	}
-	return writeJSON(filepath.Join(s.dir, "workflow-runs", run.ID+".json"), copy, 0o600)
+	if err := writeJSON(filepath.Join(s.dir, "workflow-runs", run.ID+".json"), copy, 0o600); err != nil {
+		return err
+	}
+	pruneJSONDir(filepath.Join(s.dir, "workflow-runs"), historyLimit)
+	return nil
 }
 
 // LoadWorkflowRuns reads every workflow snapshot, skipping corrupt files.
@@ -266,6 +274,35 @@ func trimSnapshot(snapshot Snapshot) Snapshot {
 		snapshot.Processed = append([]LedgerEntry(nil), snapshot.Processed[len(snapshot.Processed)-processedLimit:]...)
 	}
 	return snapshot
+}
+
+func pruneJSONDir(dir string, keep int) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	type file struct {
+		name string
+		mod  time.Time
+	}
+	files := make([]file, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			continue
+		}
+		files = append(files, file{name: entry.Name(), mod: info.ModTime()})
+	}
+	if len(files) <= keep {
+		return
+	}
+	sort.SliceStable(files, func(i, j int) bool { return files[i].mod.Before(files[j].mod) })
+	for _, item := range files[:len(files)-keep] {
+		_ = os.Remove(filepath.Join(dir, item.name))
+	}
 }
 
 func writeJSON(path string, value any, perm os.FileMode) error {

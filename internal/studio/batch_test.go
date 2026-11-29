@@ -2,6 +2,9 @@ package studio
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -88,6 +91,28 @@ func TestBatchFailureContinuesQueue(t *testing.T) {
 		if item.Status != state.WorkFailed {
 			t.Fatalf("status: %s", item.Status)
 		}
+	}
+}
+
+func TestBatchSnapshotSaveFailurePausesQueue(t *testing.T) {
+	s := newTestStudio(t)
+	runsDir := filepath.Join(s.store.Dir(), "runs")
+	if err := os.RemoveAll(runsDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(runsDir, []byte("not a directory"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fake := s.batches.(*fakeBatchRunner)
+	fake.snapshot = &engine.RunSnapshot{RunSummary: engine.RunSummary{ID: "run-1", Status: engine.StatusDone, StartedAt: time.Now()}}
+	fake.done = closedChan()
+	if _, err := s.EnqueueBatch(context.Background(), batchRequest(t, "a.ts")); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, 5*time.Second, func() bool { return len(s.Queue().History) == 1 })
+	q := s.Queue()
+	if !q.Paused || !strings.Contains(q.Warning, "snapshot") {
+		t.Fatalf("snapshot failure not surfaced: %+v", q)
 	}
 }
 

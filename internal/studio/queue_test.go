@@ -3,6 +3,7 @@ package studio
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -19,6 +20,7 @@ type fakeBatchRunner struct {
 	started  int
 	eventCh  chan engine.Event
 	restored []*engine.RunSnapshot
+	active   *engine.RunSummary
 }
 
 func newFakeBatchRunner() *fakeBatchRunner {
@@ -38,7 +40,7 @@ func (f *fakeBatchRunner) Done(string) (<-chan struct{}, bool) {
 }
 func (f *fakeBatchRunner) Snapshot(string) (*engine.RunSnapshot, bool) { return f.snapshot, true }
 func (f *fakeBatchRunner) List() []engine.RunSummary                   { return nil }
-func (f *fakeBatchRunner) Active() *engine.RunSummary                  { return nil }
+func (f *fakeBatchRunner) Active() *engine.RunSummary                  { return f.active }
 func (f *fakeBatchRunner) Report(string, string) ([]byte, string, error) {
 	return nil, "", nil
 }
@@ -93,6 +95,46 @@ func TestQueueFIFO(t *testing.T) {
 	q := s.Queue()
 	if len(q.Queued) != 2 || q.Queued[0].ID != first.Work.ID || q.Queued[1].ID != second.Work.ID {
 		t.Fatalf("%+v", q.Queued)
+	}
+}
+
+func TestEnqueueBatchFreezesFolder(t *testing.T) {
+	s := newTestStudio(t)
+	s.opts.Health = func() error { return errors.New("no ffmpeg") }
+	dir := t.TempDir()
+	for _, name := range []string{"a.ts", "b.ts"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	req := state.BatchRequest{Dir: dir, Files: []string{dir}, Config: config.Default()}
+	if _, err := s.EnqueueBatch(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	// A file added after enqueue must not be in the frozen work.
+	if err := os.WriteFile(filepath.Join(dir, "late.ts"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	q := s.Queue()
+	if len(q.Queued) != 1 || len(q.Queued[0].Batch.Files) != 2 || q.Queued[0].Batch.FileCount != 2 {
+		t.Fatalf("%+v", q.Queued)
+	}
+	if q.Queued[0].Title != "Remux · 2 files" {
+		t.Fatalf("title: %q", q.Queued[0].Title)
+	}
+}
+
+func TestQueuedItemDoesNotShowActiveRun(t *testing.T) {
+	s := newTestStudio(t)
+	s.opts.Health = func() error { return errors.New("no ffmpeg") }
+	fake := s.batches.(*fakeBatchRunner)
+	fake.active = &engine.RunSummary{ID: "other-run", Status: engine.StatusRunning}
+	if _, err := s.EnqueueBatch(context.Background(), batchRequest(t, "a.ts")); err != nil {
+		t.Fatal(err)
+	}
+	q := s.Queue()
+	if len(q.Queued) != 1 || q.Queued[0].Run != nil {
+		t.Fatalf("queued item inherited another run: %+v", q.Queued)
 	}
 }
 
@@ -160,6 +202,26 @@ func TestEnqueueRollsBackOnSaveFailure(t *testing.T) {
 	}
 	if q := s.Queue(); len(q.Queued) != 0 {
 		t.Fatalf("queue not rolled back: %+v", q)
+	}
+}
+
+func TestEnqueueRollbackRemovesById(t *testing.T) {
+	s := newTestStudio(t)
+	s.opts.Health = func() error { return errors.New("no ffmpeg") }
+	s.save = func(state.Snapshot) error {
+		s.mu.Lock()
+		s.queue = append(s.queue, state.WorkItem{ID: "other", Status: state.WorkQueued})
+		s.mu.Unlock()
+		return errors.New("disk full")
+	}
+	if _, err := s.EnqueueBatch(context.Background(), batchRequest(t, "a.ts")); err == nil {
+		t.Fatal("expected save failure")
+	}
+	q := s.Queue()
+	for _, item := range q.Queued {
+		if item.Kind == state.WorkBatch {
+			t.Fatalf("rolled-back item still queued: %+v", item)
+		}
 	}
 }
 

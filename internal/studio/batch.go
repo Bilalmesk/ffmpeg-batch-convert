@@ -26,6 +26,7 @@ func (s *Studio) executeBatch(item *state.WorkItem) {
 	s.mu.Unlock()
 	if err := s.store.SaveRun(snapshot); err != nil {
 		s.opts.Logf("warn", "save run snapshot: "+err.Error())
+		s.snapshotFailure(err)
 	}
 	_ = s.saveState()
 
@@ -39,6 +40,7 @@ func (s *Studio) executeBatch(item *state.WorkItem) {
 	}
 	if err := s.store.SaveRun(final); err != nil {
 		s.opts.Logf("warn", "save final run snapshot: "+err.Error())
+		s.snapshotFailure(err)
 	}
 	s.recordLedger(final)
 	s.finish(item, workStatusForRun(final.Status), final.Error)

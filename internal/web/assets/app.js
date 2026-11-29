@@ -919,9 +919,9 @@
     let hasSelection = true;
     if (state.scan) hasSelection = state.selected.size > 0;
 
-    button.disabled = !toolOK || running || !hasSource || !hasSelection;
+    button.disabled = !toolOK || !hasSource || !hasSelection;
     if (!toolOK) hint.textContent = "Install FFmpeg first — see the Doctor tab.";
-    else if (running) hint.textContent = "A batch is running. Cancel it or wait for it to finish.";
+    else if (running) hint.textContent = "A batch is running; starting adds this batch to the queue.";
     else if (!hasSource) hint.textContent = "Choose a source folder to begin.";
     else if (!hasSelection) hint.textContent = "Select at least one file, or scan again.";
     else hint.textContent = "Nothing runs until you start.";
@@ -991,11 +991,6 @@
   // -------------------------------------------------------------------------
   async function startBatch() {
     if (!state.config) return;
-    if (state.activeRun && state.activeRun.status === "running") {
-      toast("warn", "A batch is already running", "Open Runs to follow it or cancel it.");
-      switchView("runs");
-      return;
-    }
     const dir = $("#sourcePath").value.trim();
     if (!dir) {
       toast("warn", "Choose a source folder", "Type a path or browse for one.");
@@ -1012,7 +1007,7 @@
     button.textContent = "Starting…";
 
     try {
-      const snapshot = await api("/api/runs", {
+      const result = await api("/api/runs", {
         method: "POST",
         body: {
           dir: files.length > 0 ? "" : dir,
@@ -1022,6 +1017,13 @@
         },
       });
       rememberFolder(dir);
+      if (result && result.work) {
+        toast("info", "Batch queued", result.work.title);
+        await refreshQueue();
+        switchView("queue");
+        return;
+      }
+      const snapshot = result;
       state.currentRunID = snapshot.id;
       state.runDetail = snapshot;
       state.renderedRunID = null;
@@ -1798,7 +1800,14 @@
     const button = $("#retryRun");
     button.disabled = true;
     try {
-      const next = await api(`/api/runs/${snapshot.id}/retry`, { method: "POST" });
+      const result = await api(`/api/runs/${snapshot.id}/retry`, { method: "POST" });
+      if (result && result.work) {
+        toast("info", "Retry queued", result.work.title);
+        await refreshQueue();
+        switchView("queue");
+        return;
+      }
+      const next = result;
       state.currentRunID = next.id;
       state.runDetail = next;
       state.renderedRunID = null;
@@ -2481,7 +2490,7 @@
     source.className = "muted ellipsis";
     source.textContent = item.kind === "workflow"
       ? `${item.workflow ? item.workflow.name : "workflow"} · ${item.workflow ? item.workflow.input : ""}`
-      : `${item.batch ? item.batch.dir : ""} · ${item.batch ? item.batch.files.length : 0} files`;
+      : `${item.batch ? item.batch.dir : ""} · ${item.batch ? (item.batch.fileCount || item.batch.files.length) : 0} files${item.batch && item.batch.truncated ? " (truncated)" : ""}`;
     source.title = source.textContent;
 
     const progress = Number(item.run ? item.run.percent : item.workflowRun ? item.workflowRun.progress : 0) || 0;
@@ -2736,6 +2745,16 @@
     if (!input) {
       toast("warn", "Choose an input file", "A workflow runs one file at a time.");
       return;
+    }
+    if ((detail.workflow.steps || []).some((step) => step.type === "delete")) {
+      const ok = await askConfirm({
+        title: "Run a workflow with a delete step?",
+        body: "This workflow can remove files. Review the steps before continuing.",
+        okLabel: "Run workflow",
+        cancelLabel: "Cancel",
+        danger: true,
+      });
+      if (!ok) return;
     }
     state.workflowInput = input;
     try {

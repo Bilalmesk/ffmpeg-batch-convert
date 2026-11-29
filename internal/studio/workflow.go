@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/engine"
@@ -35,6 +37,17 @@ func (s *Studio) executeWorkflow(item *state.WorkItem) {
 	item.WorkflowRunID = id
 	s.activeCancel = cancel
 	s.workflowRuns[id] = run
+	if len(s.workflowRuns) > 100 {
+		var oldestID string
+		var oldest time.Time
+		for key, candidate := range s.workflowRuns {
+			if oldestID == "" || candidate.StartedAt.Before(oldest) {
+				oldestID = key
+				oldest = candidate.StartedAt
+			}
+		}
+		delete(s.workflowRuns, oldestID)
+	}
 	s.mu.Unlock()
 	defer cancel()
 	s.saveWorkflowRun(run)
@@ -92,7 +105,7 @@ func (s *Studio) executeWorkflow(item *state.WorkItem) {
 	s.saveWorkflowRun(run)
 	s.emit(Event{Type: "workflow.finished", Workflow: s.workflowSnapshot(id)})
 
-	if statErr == nil && (status == "done" || status == "partial") {
+	if statErr == nil && (status == "done" || status == "partial") && s.inputUnderWatch(req.Input) {
 		s.mu.Lock()
 		s.ledger = append(s.ledger, state.LedgerEntry{Path: req.Input, Size: info.Size(), Mod: info.ModTime()})
 		if len(s.ledger) > 20_000 {
@@ -102,6 +115,25 @@ func (s *Studio) executeWorkflow(item *state.WorkItem) {
 	}
 
 	s.finish(item, workStatusForWorkflow(status), errText)
+}
+
+func (s *Studio) inputUnderWatch(path string) bool {
+	clean := filepath.Clean(path)
+	s.mu.Lock()
+	targets := append([]state.WatchTarget(nil), s.watchTargets...)
+	s.mu.Unlock()
+	for _, target := range targets {
+		root := filepath.Clean(target.Dir)
+		if filepath.Dir(clean) == root {
+			return true
+		}
+		if target.Recursive {
+			if rel, err := filepath.Rel(root, clean); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func workStatusForWorkflow(status string) state.WorkStatus {
@@ -224,6 +256,7 @@ func (s *Studio) saveWorkflowRun(run *state.WorkflowRun) {
 	s.mu.Unlock()
 	if err := s.store.SaveWorkflowRun(&copy); err != nil {
 		s.opts.Logf("warn", "save workflow snapshot: "+err.Error())
+		s.snapshotFailure(err)
 	}
 }
 

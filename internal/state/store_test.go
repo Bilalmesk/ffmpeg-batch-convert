@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -128,6 +129,26 @@ func TestStoreRunSnapshots(t *testing.T) {
 	}
 	if len(warnings) != 0 || len(runs) != 1 || runs[0].ID != "run-1" || len(runs[0].Jobs) != 1 {
 		t.Fatalf("runs: %+v warnings=%v", runs, warnings)
+	}
+}
+
+func TestStorePrunesOldRunFiles(t *testing.T) {
+	store, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 105; i++ {
+		run := &engine.RunSnapshot{RunSummary: engine.RunSummary{ID: "run-" + strconv.Itoa(i), StartedAt: time.Now()}}
+		if err := store.SaveRun(run); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, err := os.ReadDir(filepath.Join(store.Dir(), "runs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 100 {
+		t.Fatalf("run files: %d", len(entries))
 	}
 }
 

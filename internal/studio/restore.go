@@ -78,6 +78,7 @@ func (s *Studio) restore() error {
 	if len(s.queue) > stateQueueLimit {
 		s.queue = s.queue[:stateQueueLimit]
 	}
+	_ = s.saveState()
 	return nil
 }
 
