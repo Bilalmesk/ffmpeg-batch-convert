@@ -90,6 +90,7 @@ type Options struct {
 	Launch   func(ctx context.Context, cfg config.Config, files []string) error
 	OnEvent  func(Event)
 	Now      func() time.Time
+	Seen     func(path string, size int64, mod time.Time) bool
 }
 
 // Watcher owns the watched folders and the polling loop.
@@ -174,11 +175,15 @@ func (w *Watcher) Add(dir string, recursive, convertExisting bool) (Target, erro
 		if ignoreFile(candidate.Path, cfg) {
 			continue
 		}
+		launched := !convertExisting
+		if !launched && w.opts.Seen != nil {
+			launched = w.opts.Seen(candidate.Path, candidate.SizeBytes, candidate.ModTime)
+		}
 		t.files[candidate.Path] = &fileState{
 			size:      candidate.SizeBytes,
 			mod:       candidate.ModTime,
 			firstSeen: now,
-			launched:  !convertExisting,
+			launched:  launched,
 		}
 	}
 	t.Pending = pendingCount(t)
@@ -189,6 +194,39 @@ func (w *Watcher) Add(dir string, recursive, convertExisting bool) (Target, erro
 
 	w.announce(event)
 	return snapshot, nil
+}
+
+// Restore re-registers durable targets without scanning them. The next tick
+// populates file state and applies the Seen ledger. Folders that are currently
+// offline stay registered so a reconnected drive resumes automatically.
+func (w *Watcher) Restore(targets []Target) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, target := range targets {
+		if strings.TrimSpace(target.ID) == "" || strings.TrimSpace(target.Dir) == "" {
+			continue
+		}
+		abs, err := filepath.Abs(target.Dir)
+		if err != nil {
+			abs = target.Dir
+		}
+		duplicate := false
+		for _, existing := range w.targets {
+			if sameFolder(existing.Dir, abs) {
+				duplicate = true
+				break
+			}
+		}
+		if duplicate {
+			continue
+		}
+		target.Dir = abs
+		w.targets = append(w.targets, &watchedFolder{
+			Target: target,
+			files:  make(map[string]*fileState),
+		})
+	}
+	return nil
 }
 
 // Remove stops watching a folder. Files and existing runs are untouched.
@@ -381,7 +419,16 @@ func (w *Watcher) collectAll(now time.Time, cfg config.Config, allowLaunch bool)
 			seen[candidate.Path] = true
 			state := t.files[candidate.Path]
 			if state == nil {
-				state = &fileState{firstSeen: now}
+				launched := false
+				if w.opts.Seen != nil {
+					launched = w.opts.Seen(candidate.Path, candidate.SizeBytes, candidate.ModTime)
+				}
+				state = &fileState{
+					size:      candidate.SizeBytes,
+					mod:       candidate.ModTime,
+					firstSeen: now,
+					launched:  launched,
+				}
 				t.files[candidate.Path] = state
 			}
 			if state.size != candidate.SizeBytes || !state.mod.Equal(candidate.ModTime) {
