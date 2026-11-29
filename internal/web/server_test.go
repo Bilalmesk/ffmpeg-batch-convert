@@ -2,7 +2,9 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,17 +15,36 @@ import (
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/config"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/engine"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/ffmpeg"
+	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/state"
+	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/studio"
+	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/workflow"
 )
 
 func testServer(t *testing.T) (*Server, string) {
 	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "ffbatch.json")
+	store, err := state.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	manager := engine.NewManager(ffmpeg.Tool{})
+	st, err := studio.New(studio.Options{
+		Store:   store,
+		Batches: manager,
+		Workflows: studio.WorkflowRunnerFunc(func(context.Context, workflow.Workflow, workflow.Options) (*workflow.Report, error) {
+			return nil, errors.New("not used")
+		}),
+		Config: config.Default,
+		Health: func() error { return errors.New("ffmpeg unavailable") },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	server, err := New(Options{
 		Config:     config.Default(),
 		ConfigPath: path,
-		Manager:    manager,
+		Studio:     st,
 		Tool:       ffmpeg.Tool{},
 		Version:    "test-version",
 		Commit:     "abc123",

@@ -13,6 +13,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "streaming is not supported")
 		return
 	}
+	controller := http.NewResponseController(w)
 	headers := w.Header()
 	headers.Set("Content-Type", "text/event-stream; charset=utf-8")
 	headers.Set("Cache-Control", "no-cache, no-transform")
@@ -22,16 +23,21 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	_, _ = fmt.Fprint(w, "retry: 3000\n\n")
 	flusher.Flush()
 
-	subscriptionID, events, snapshot := s.manager.Subscribe()
-	defer s.manager.Unsubscribe(subscriptionID)
+	id, events := s.studio.Subscribe()
+	defer s.studio.Unsubscribe(id)
 
-	if snapshot != nil {
-		if data, err := json.Marshal(snapshot); err == nil {
-			if _, err := fmt.Fprintf(w, "event: snapshot\ndata: %s\n\n", data); err != nil {
-				return
-			}
-			flusher.Flush()
+	snapshot := map[string]any{
+		"queue":        s.studio.Queue(),
+		"activeRun":    s.studio.ActiveRun(),
+		"runs":         s.studio.Runs(),
+		"workflowRuns": s.studio.WorkflowRuns(),
+	}
+	if data, err := json.Marshal(snapshot); err == nil {
+		_ = controller.SetWriteDeadline(time.Now().Add(15 * time.Second))
+		if _, err := fmt.Fprintf(w, "event: snapshot\ndata: %s\n\n", data); err != nil {
+			return
 		}
+		flusher.Flush()
 	}
 
 	heartbeat := time.NewTicker(15 * time.Second)
@@ -44,6 +50,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		case <-s.ctx.Done():
 			return
 		case <-heartbeat.C:
+			_ = controller.SetWriteDeadline(time.Now().Add(15 * time.Second))
 			if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil {
 				return
 			}
@@ -53,6 +60,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				continue
 			}
+			_ = controller.SetWriteDeadline(time.Now().Add(15 * time.Second))
 			if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event.Type, data); err != nil {
 				return
 			}

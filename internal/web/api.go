@@ -14,11 +14,16 @@ import (
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/config"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/doctor"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/engine"
+	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/state"
+	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/studio"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/watch"
 )
 
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	cfg, path := s.currentConfig()
+	health := s.currentHealth()
+	queue := s.studio.Queue()
+	workflowRuns := s.studio.WorkflowRuns()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"version":       s.version,
 		"commit":        s.commit,
@@ -30,15 +35,21 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"address":       s.address,
 		"configPath":    path,
 		"config":        cfg,
+		"statePath":     s.studio.StatePath(),
+		"stateWarning":  s.studio.StateWarning(),
+		"warnings":      s.studio.Warnings(),
+		"paused":        queue.Paused,
+		"queueCount":    len(queue.Queued),
+		"workflowCount": len(workflowRuns),
 		"tool": map[string]any{
 			"ffmpeg":  s.tool.FFmpeg,
 			"ffprobe": s.tool.FFprobe,
-			"version": s.health.Version,
-			"ok":      s.health.OK,
-			"error":   s.health.Error,
+			"version": health.Version,
+			"ok":      health.OK,
+			"error":   health.Error,
 		},
-		"activeRun": s.manager.Active(),
-		"runs":      s.manager.List(),
+		"activeRun": s.studio.ActiveRun(),
+		"runs":      s.studio.Runs(),
 	})
 }
 
@@ -151,8 +162,9 @@ func (s *Server) handleScan(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleStartRun(w http.ResponseWriter, r *http.Request) {
-	if !s.health.OK {
-		writeError(w, http.StatusServiceUnavailable, "FFmpeg is not available: %s", s.health.Error)
+	health := s.refreshHealth(r.Context())
+	if !health.OK {
+		writeError(w, http.StatusServiceUnavailable, "FFmpeg is not available: %s", health.Error)
 		return
 	}
 	var req struct {
@@ -192,10 +204,16 @@ func (s *Server) handleStartRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	snapshot, err := s.manager.Start(s.ctx, cfg, paths)
+	result, err := s.studio.EnqueueBatch(r.Context(), state.BatchRequest{
+		Dir:        req.Dir,
+		Files:      paths,
+		Config:     cfg,
+		SaveConfig: req.SaveConfig,
+		FileCount:  len(paths),
+	})
 	if err != nil {
 		switch {
-		case errors.Is(err, engine.ErrBusy):
+		case errors.Is(err, studio.ErrQueueFull):
 			writeError(w, http.StatusConflict, "%v", err)
 		case errors.Is(err, engine.ErrNoFiles):
 			writeError(w, http.StatusUnprocessableEntity, "%v", err)
@@ -204,26 +222,30 @@ func (s *Server) handleStartRun(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	writeJSON(w, http.StatusCreated, snapshot)
+	if result.Run != nil {
+		writeJSON(w, http.StatusCreated, result.Run)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, result)
 }
 
 func (s *Server) handleListRuns(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"runs":   s.manager.List(),
-		"active": s.manager.Active(),
+		"runs":   s.studio.Runs(),
+		"active": s.studio.ActiveRun(),
 	})
 }
 
 func (s *Server) handleRetryRun(w http.ResponseWriter, r *http.Request) {
-	snapshot, err := s.manager.Retry(s.ctx, r.PathValue("id"))
+	result, err := s.studio.RetryRun(r.Context(), r.PathValue("id"))
 	switch {
 	case err == nil:
-		writeJSON(w, http.StatusCreated, snapshot)
+		writeJSON(w, http.StatusAccepted, result)
 	case errors.Is(err, engine.ErrNotFound):
 		writeError(w, http.StatusNotFound, "run not found")
 	case errors.Is(err, engine.ErrNoFailures):
 		writeError(w, http.StatusBadRequest, "%v", err)
-	case errors.Is(err, engine.ErrBusy):
+	case errors.Is(err, studio.ErrQueueFull):
 		writeError(w, http.StatusConflict, "%v", err)
 	default:
 		writeError(w, http.StatusInternalServerError, "%v", err)
@@ -231,7 +253,7 @@ func (s *Server) handleRetryRun(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleWatchStatus(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.watcher.Snapshot())
+	writeJSON(w, http.StatusOK, s.studio.Watch())
 }
 
 func (s *Server) handleWatchAdd(w http.ResponseWriter, r *http.Request) {
@@ -259,7 +281,7 @@ func (s *Server) handleWatchAdd(w http.ResponseWriter, r *http.Request) {
 	if req.Recursive != nil {
 		recursive = *req.Recursive
 	}
-	target, err := s.watcher.Add(req.Dir, recursive, req.ConvertExisting)
+	target, err := s.studio.AddWatch(req.Dir, recursive, req.ConvertExisting)
 	if err != nil {
 		switch {
 		case errors.Is(err, watch.ErrExists), errors.Is(err, watch.ErrOverlap):
@@ -275,7 +297,7 @@ func (s *Server) handleWatchAdd(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleWatchRemove(w http.ResponseWriter, r *http.Request) {
-	if err := s.watcher.Remove(r.PathValue("id")); err != nil {
+	if err := s.studio.RemoveWatch(r.PathValue("id")); err != nil {
 		if errors.Is(err, watch.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "%v", err)
 			return
@@ -297,7 +319,7 @@ func (s *Server) handleWatchPatch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "enabled is required")
 		return
 	}
-	target, err := s.watcher.SetEnabled(r.PathValue("id"), *req.Enabled)
+	target, err := s.studio.SetWatchEnabled(r.PathValue("id"), *req.Enabled)
 	if err != nil {
 		if errors.Is(err, watch.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "%v", err)
@@ -310,7 +332,7 @@ func (s *Server) handleWatchPatch(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleGetRun(w http.ResponseWriter, r *http.Request) {
-	snapshot, ok := s.manager.Snapshot(r.PathValue("id"))
+	snapshot, ok := s.studio.RunSnapshot(r.PathValue("id"))
 	if !ok {
 		writeError(w, http.StatusNotFound, "run not found")
 		return
@@ -319,7 +341,7 @@ func (s *Server) handleGetRun(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCancelRun(w http.ResponseWriter, r *http.Request) {
-	err := s.manager.Cancel(r.PathValue("id"))
+	err := s.studio.CancelRun(r.PathValue("id"))
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
@@ -335,7 +357,7 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 	if format == "" {
 		format = "json"
 	}
-	data, filename, err := s.manager.Report(r.PathValue("id"), format)
+	data, filename, err := s.studio.RunReport(r.PathValue("id"), format)
 	if err != nil {
 		if errors.Is(err, engine.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "run not found")
@@ -356,6 +378,7 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDoctor(w http.ResponseWriter, r *http.Request) {
+	_ = s.refreshHealth(r.Context())
 	cfg, path := s.currentConfig()
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()

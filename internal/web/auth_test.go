@@ -62,6 +62,22 @@ func TestTokenAuth(t *testing.T) {
 	}
 }
 
+func TestTokenQueryReplacesStaleCookie(t *testing.T) {
+	server, _ := testServer(t)
+	server.token = "0123456789abcdef"
+	req := httptest.NewRequest(http.MethodGet, "/?token=0123456789abcdef", nil)
+	req.AddCookie(&http.Cookie{Name: authCookieName, Value: "stale"})
+	rec := httptest.NewRecorder()
+	server.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, want 303: %s", rec.Code, rec.Body.String())
+	}
+	cookies := rec.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].Value != "0123456789abcdef" {
+		t.Fatalf("cookie not replaced: %+v", cookies)
+	}
+}
+
 func TestTokenRequiredForHTML(t *testing.T) {
 	server, _ := testServer(t)
 	server.token = "0123456789abcdef"

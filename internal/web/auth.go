@@ -20,6 +20,21 @@ func (s *Server) auth(next http.Handler) http.Handler {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			if queryToken := r.URL.Query().Get("token"); queryToken != "" && tokenEqual(queryToken, s.token) {
+				http.SetCookie(w, &http.Cookie{
+					Name:     authCookieName,
+					Value:    s.token,
+					Path:     "/",
+					HttpOnly: true,
+					Secure:   r.TLS != nil,
+					SameSite: http.SameSiteStrictMode,
+					MaxAge:   authCookieAge,
+				})
+				http.Redirect(w, r, "/", http.StatusSeeOther)
+				return
+			}
+		}
 		supplied := ""
 		if cookie, err := r.Cookie(authCookieName); err == nil {
 			supplied = cookie.Value
@@ -30,23 +45,6 @@ func (s *Server) auth(next http.Handler) http.Handler {
 		if supplied == "" {
 			if header := r.Header.Get("Authorization"); strings.HasPrefix(header, "Bearer ") {
 				supplied = strings.TrimSpace(strings.TrimPrefix(header, "Bearer "))
-			}
-		}
-		if supplied == "" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
-			if queryToken := r.URL.Query().Get("token"); queryToken != "" {
-				if tokenEqual(queryToken, s.token) {
-					http.SetCookie(w, &http.Cookie{
-						Name:     authCookieName,
-						Value:    s.token,
-						Path:     "/",
-						HttpOnly: true,
-						Secure:   r.TLS != nil,
-						SameSite: http.SameSiteStrictMode,
-						MaxAge:   authCookieAge,
-					})
-					http.Redirect(w, r, "/", http.StatusSeeOther)
-					return
-				}
 			}
 		}
 		if !tokenEqual(supplied, s.token) {

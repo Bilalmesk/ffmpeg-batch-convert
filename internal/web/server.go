@@ -16,9 +16,8 @@ import (
 	"time"
 
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/config"
-	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/engine"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/ffmpeg"
-	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/watch"
+	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/studio"
 )
 
 //go:embed assets/*
@@ -26,14 +25,10 @@ var assetFS embed.FS
 
 // Options configures a dashboard server.
 type Options struct {
-	Address string
-	Config  config.Config
-	// Options for the dashboard watcher.
-	WatchInterval time.Duration
-	WatchSettle   time.Duration
-
+	Address    string
+	Config     config.Config
 	ConfigPath string
-	Manager    *engine.Manager
+	Studio     *studio.Studio
 	Tool       ffmpeg.Tool
 	ToolError  string
 	Version    string
@@ -47,16 +42,17 @@ type Server struct {
 	cfgMu      sync.RWMutex
 	cfg        config.Config
 	configPath string
-	manager    *engine.Manager
+	studio     *studio.Studio
 	tool       ffmpeg.Tool
+	healthMu   sync.Mutex
 	health     ffmpeg.Health
+	healthAt   time.Time
 	version    string
 	commit     string
 	startedAt  time.Time
 	address    string
 	toolError  string
 	token      string
-	watcher    *watch.Watcher
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -71,11 +67,14 @@ func New(opts Options) (*Server, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
+	if opts.Studio == nil {
+		return nil, errors.New("studio is required")
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{
 		cfg:        cfg,
 		configPath: opts.ConfigPath,
-		manager:    opts.Manager,
+		studio:     opts.Studio,
 		tool:       opts.Tool,
 		version:    opts.Version,
 		commit:     opts.Commit,
@@ -97,29 +96,9 @@ func New(opts Options) (*Server, error) {
 	} else {
 		s.health = opts.Tool.Check(checkCtx)
 	}
+	s.healthAt = time.Now()
 
-	s.watcher = watch.New(watch.Options{
-		Interval: opts.WatchInterval,
-		Settle:   opts.WatchSettle,
-		Config: func() config.Config {
-			cfg, _ := s.currentConfig()
-			return cfg
-		},
-		Busy: func() bool { return s.manager.Active() != nil },
-		Launch: func(launchCtx context.Context, cfg config.Config, files []string) error {
-			if !s.health.OK {
-				return fmt.Errorf("FFmpeg is not available: %s", s.health.Error)
-			}
-			_, err := s.manager.Start(launchCtx, cfg, files)
-			return err
-		},
-	})
 	return s, nil
-}
-
-// StartWatcher starts monitoring the registered watch folders.
-func (s *Server) StartWatcher() {
-	s.watcher.Start(s.ctx)
 }
 
 // Listen binds the HTTP listener and prepares the server.
@@ -155,9 +134,6 @@ func (s *Server) Serve(listener net.Listener) error {
 
 // Shutdown stops the dashboard and detaches the run context.
 func (s *Server) Shutdown(ctx context.Context) error {
-	if s.watcher != nil {
-		s.watcher.Stop()
-	}
 	s.cancel()
 	if s.http == nil {
 		return nil
@@ -181,6 +157,31 @@ func URL(listener net.Listener) string {
 // Handler exposes the routing table for tests and embedders.
 func (s *Server) Handler() http.Handler { return s.routes() }
 
+func (s *Server) currentHealth() ffmpeg.Health {
+	s.healthMu.Lock()
+	defer s.healthMu.Unlock()
+	return s.health
+}
+
+func (s *Server) refreshHealth(ctx context.Context) ffmpeg.Health {
+	s.healthMu.Lock()
+	if time.Since(s.healthAt) < 10*time.Second {
+		health := s.health
+		s.healthMu.Unlock()
+		return health
+	}
+	s.healthMu.Unlock()
+
+	checkCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	health := s.tool.Check(checkCtx)
+	s.healthMu.Lock()
+	s.health = health
+	s.healthAt = time.Now()
+	s.healthMu.Unlock()
+	return health
+}
+
 func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
 
@@ -198,6 +199,12 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("DELETE /api/watch/{id}", s.handleWatchRemove)
 	mux.HandleFunc("PATCH /api/watch/{id}", s.handleWatchPatch)
 
+	mux.HandleFunc("GET /api/queue", s.handleQueue)
+	mux.HandleFunc("POST /api/queue/pause", s.handleQueuePause)
+	mux.HandleFunc("DELETE /api/queue/{id}", s.handleQueueDelete)
+	mux.HandleFunc("POST /api/queue/{id}/promote", s.handleQueuePromote)
+	mux.HandleFunc("POST /api/state/save", s.handleStateSave)
+	mux.HandleFunc("POST /api/work/{id}/retry", s.handleWorkRetry)
 	mux.HandleFunc("GET /api/runs", s.handleListRuns)
 	mux.HandleFunc("POST /api/runs", s.handleStartRun)
 	mux.HandleFunc("GET /api/runs/{id}", s.handleGetRun)
