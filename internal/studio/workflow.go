@@ -30,17 +30,14 @@ func (s *Studio) executeWorkflow(item *state.WorkItem) {
 		OutputDir: req.OutputDir,
 		StartedAt: s.now(),
 	}
-	s.mu.Lock()
-	item.WorkflowRunID = id
-	s.workflowRuns[id] = run
-	s.mu.Unlock()
-	s.saveWorkflowRun(run)
-
 	runCtx, cancel := context.WithCancel(s.ctx)
 	s.mu.Lock()
+	item.WorkflowRunID = id
 	s.activeCancel = cancel
+	s.workflowRuns[id] = run
 	s.mu.Unlock()
 	defer cancel()
+	s.saveWorkflowRun(run)
 
 	cfg := s.opts.Config()
 	opts := workflow.Options{
