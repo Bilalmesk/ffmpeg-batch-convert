@@ -3,9 +3,9 @@
 [![CI](https://github.com/Bilalmesk/ffmpeg-batch-convert/actions/workflows/ci.yml/badge.svg)](https://github.com/Bilalmesk/ffmpeg-batch-convert/actions/workflows/ci.yml)
 [![Release](https://github.com/Bilalmesk/ffmpeg-batch-convert/actions/workflows/release.yml/badge.svg)](https://github.com/Bilalmesk/ffmpeg-batch-convert/actions/workflows/release.yml)
 
-**A local FFmpeg batch studio and workflow engine for Windows, macOS and Linux.** One Go binary, two front ends: a polished command line and a live web dashboard. Convert a folder, watch an inbox, or chain probe → convert → quality gate → mux → package → audio in one repeatable workflow.
+**A durable local FFmpeg batch studio and workflow engine for Windows, macOS and Linux.** One Go binary, two front ends: a polished command line and a live web dashboard. Convert a folder, queue work, watch an inbox, or chain probe → convert → quality gate → mux → package → audio in one repeatable workflow.
 
-> **Latest release:** [v0.5.0 — typed multi-step workflows](https://github.com/Bilalmesk/ffmpeg-batch-convert/releases/tag/v0.5.0)
+> **Latest release:** [v0.6.0 — the persistent studio](https://github.com/Bilalmesk/ffmpeg-batch-convert/releases/tag/v0.6.0)
 
 **Jump to:** [What it handles](#what-it-handles) · [Install](#install) · [CLI](#quick-start-with-the-cli) · [Workflows](#quick-start-with-workflows) · [Pro toolchain](#pro-toolchain) · [Safety](#safety-model) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting)
 
@@ -18,6 +18,9 @@ The original project was a set of Windows `.bat` files that looped over a folder
 FFBatch keeps the useful part — FFmpeg — and wraps it in a proper tool:
 
 - **CLI and GUI** for the same engine.
+- **A durable queue**: submit batches and workflows together, pause, promote, cancel and retry; queued work resumes after a restart.
+- **A persistent studio**: watched folders, batch history, workflow runs and the processed-file ledger survive a restart.
+- **Workflows, tools and evidence in the dashboard**: run typed pipelines with live steps, inspect the toolchain, and read the exact command, hashes and warnings per job.
 - **Watch folders**: drop a file into a folder and FFBatch converts it after it stops growing.
 - **Live per-file progress**, speed and ETA over Server-Sent Events.
 - **Safe writes**: every output is written to a temporary file and only renamed into place after FFmpeg exits successfully.
@@ -51,8 +54,9 @@ FFBatch keeps the useful part — FFmpeg — and wraps it in a proper tool:
 | One input → several deliverables | `workflow multi-delivery` | H.264 MP4 + AV1 + VMAF gate + FLAC in one run |
 | Dashboard on a LAN | `ffbatch serve --token ...` | Token auth, loopback by default |
 
-The dashboard covers conversion, watch folders, runs and diagnostics. Workflows
-and the pro tool commands are currently CLI-first.
+The dashboard now covers conversion, the durable queue, workflows, watch
+folders, runs, tools and diagnostics. The pro command-line tools remain the
+scripting surface and are documented below.
 
 ## Screens
 
@@ -62,8 +66,9 @@ and the pro tool commands are currently CLI-first.
 
 ![Watch folders](docs/dashboard-watch.png)
 
-Workflow runs and pro-tool commands are intentionally CLI-first; the dashboard
-still owns preview, progress, watch folders and retry.
+Convert, Queue, Workflows, Watch, Runs, Tools and Doctor share one dashboard.
+Queued batches and workflows survive closing the app; an interrupted run is
+marked as such instead of being silently resumed.
 
 ## Requirements
 
@@ -115,8 +120,10 @@ ffbatch doctor          # verify FFmpeg, encoders and folders
 ffbatch serve --open    # start the dashboard
 ```
 
-The dashboard binds to `127.0.0.1` by default and exits with `Ctrl+C`. To use it
-from another machine, set a token first:
+The dashboard binds to `127.0.0.1` by default and exits with `Ctrl+C`. State
+(queue, history, watch folders and workflows) lives in the platform user config
+folder by default; override it with `serve --state DIR` or `FFBATCH_STATE`. To
+use the dashboard from another machine, set a token first:
 
 ```powershell
 $env:FFBATCH_TOKEN = "a-long-random-secret"
@@ -242,7 +249,7 @@ The full schema is in [`docs/WORKFLOWS.md`](docs/WORKFLOWS.md).
 | `ffbatch rename` | Shortcut for `convert --mode rename --to ts`. |
 | `ffbatch scan` | List matching files, sizes and extensions. |
 | `ffbatch probe` | Show container, duration, streams and size of one file. |
-| `ffbatch serve` | Start the local dashboard (`--open` launches the browser). |
+| `ffbatch serve` | Start the durable local dashboard (`--open` launches the browser, `--state DIR` moves persistent state). |
 | `ffbatch doctor` | Check FFmpeg, encoders, config and output folder. |
 | `ffbatch verify` | Verify outputs against a JSON report or probe files. |
 | `ffbatch tools` | Detect optional muxing, packaging, ingest and quality tools. |
@@ -292,7 +299,26 @@ ffbatch watch "D:\Recordings" --recursive --settle 15
 ffbatch watch "D:\TV" "D:\Anime" --output "D:\Converted" --delete-source
 ```
 
-The dashboard manages watched folders with add/pause/remove controls and an activity feed. CLI and dashboard watchers only run while FFBatch is open; watched folders are session state. Use `--existing` (CLI) or **Convert files already there** (dashboard) to process the current backlog.
+The dashboard manages watched folders with add/pause/remove controls and an activity feed. The `serve` dashboard restores watched folders after a restart, and a processed-file ledger stops completed sources from being converted again. Use `--existing` (CLI) or **Convert files already there** (dashboard) to process the current backlog. The standalone `ffbatch watch` command still keeps its folders for the life of the process.
+
+## State and recovery
+
+`ffbatch serve` keeps its durable state in the platform user config folder
+(`%APPDATA%\ffbatch` on Windows, the user config directory elsewhere) or in the
+folder passed with `--state` / `FFBATCH_STATE`:
+
+- `state.json` — queue, active item, history index, watch targets and the
+  processed-file ledger.
+- `runs/` — one JSON snapshot per batch run.
+- `workflow-runs/` — one snapshot and report per workflow run.
+- `workflows/` — user workflow documents.
+
+Every write is atomic. A newer schema refuses to start rather than overwriting
+another build's data; a corrupt file is quarantined. If FFBatch stops mid-run,
+the run is marked **interrupted**, its history and workflow steps are kept, and
+queued work resumes on the next start. A half-written `.part` file is left for
+inspection and can be deleted safely. A finish-time save failure pauses the
+queue and shows a **Retry save** action instead of silently losing history.
 
 ## Retrying failures
 
@@ -459,6 +485,11 @@ ffbatch workflow run multi-delivery --input "D:\master.mov" --output "D:\Deliver
 
 `ffbatch workflow init multi-delivery` writes an editable JSON file. Steps are typed (`probe`, `convert`, `quality`, `mux`, `package`, `audio`, `copy`, `delete`), can be conditional, can retry, and use templates such as `{{input}}`, `{{base}}`, `{{work}}`, `{{outputDir}}`, `{{steps.encode.output}}` and `{{steps.quality.score}}`. No shell is involved.
 
+The dashboard's **Workflows** screen lists built-ins and user JSON, shows the
+step pipeline, runs one input with live step progress, cancels a run, downloads
+its report and keeps history. A queued workflow stores the validated document,
+so editing or deleting the JSON later cannot change work already confirmed.
+
 The full schema, conditions, parameters and safety rules are in [`docs/WORKFLOWS.md`](docs/WORKFLOWS.md).
 
 ## Recipes
@@ -581,11 +612,14 @@ internal/
   doctor/     environment diagnostics
   engine/     scanning, planning, worker pool, verification, reports
   ffmpeg/     binary discovery, argv builder, progress parser, process runner
+  fsutil/     atomic replace/write helpers with backup recovery
   hashutil/   streaming SHA-256 for chain-of-custody reports
   mediainfo/  ffprobe wrapper
   muxer/      MKVToolNix command construction
   packager/   HLS/DASH plans for FFmpeg, MP4Box and Bento4
   quality/    VMAF, SSIM and PSNR measurement
+  state/      versioned JSON queue, run, workflow and watch persistence
+  studio/     durable queue, one execution slot, workflow runs and events
   toolchain/  optional tool detection, versions and hints
   workflow/   typed multi-step pipelines, conditions and built-in recipes
   term/       ANSI styling + Windows virtual terminal
@@ -600,6 +634,7 @@ legacy/       original batch files
 
 ```powershell
 go test ./...
+go test -race ./...
 go vet ./...
 go build -o dist/ffbatch.exe .
 ```
@@ -610,18 +645,18 @@ More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/API.md`](doc
 
 ### Release
 
-Current release: [v0.5.0](https://github.com/Bilalmesk/ffmpeg-batch-convert/releases/tag/v0.5.0). Tag a commit (`v0.5.0`) and push it. GitHub Actions runs tests and GoReleaser builds Windows, macOS and Linux archives with checksums. It then generates an SPDX SBOM and signed build-provenance/SBOM attestations for the archives. See [`.goreleaser.yaml`](.goreleaser.yaml).
+Current release: [v0.6.0](https://github.com/Bilalmesk/ffmpeg-batch-convert/releases/tag/v0.6.0). Tag a commit (`v0.6.0`) and push it. GitHub Actions runs tests and GoReleaser builds Windows, macOS and Linux archives with checksums. It then generates an SPDX SBOM and signed build-provenance/SBOM attestations for the archives. See [`.goreleaser.yaml`](.goreleaser.yaml).
 
 Verify a downloaded archive:
 
 ```bash
-gh attestation verify ffbatch_0.5.0_windows_amd64.zip --repo Bilalmesk/ffmpeg-batch-convert
+gh attestation verify ffbatch_0.6.0_windows_amd64.zip --repo Bilalmesk/ffmpeg-batch-convert
 ```
 
 Or install directly:
 
 ```bash
-go install github.com/Bilalmesk/ffmpeg-batch-convert/cmd/ffbatch@v0.5.0
+go install github.com/Bilalmesk/ffmpeg-batch-convert/cmd/ffbatch@v0.6.0
 ```
 
 ## Troubleshooting

@@ -176,6 +176,7 @@ Usage:
 Flags:
   --host ADDRESS       Bind address (default: 127.0.0.1)
   --port PORT          HTTP port (default: 8737, 0 picks a free port)
+  --state DIR          Persistent queue/history folder (or set FFBATCH_STATE)
   --token SECRET       Require this shared secret (or set FFBATCH_TOKEN)
   --insecure           Allow a non-loopback bind without a token
   --watch-interval N   Folder scan interval in seconds (default: 5)

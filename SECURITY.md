@@ -10,10 +10,10 @@ Security fixes are provided for the latest released minor version.
 
 | Version | Supported |
 | --- | --- |
-| 0.4.x | ✅ |
-| 0.3.x | Security fixes only |
-| 0.2.x | Security fixes only |
-| < 0.2 | ❌ |
+| 0.6.x | ✅ |
+| 0.5.x | Security fixes only |
+| 0.4.x | Security fixes only |
+| < 0.4 | ❌ |
 
 ## Reporting a vulnerability
 

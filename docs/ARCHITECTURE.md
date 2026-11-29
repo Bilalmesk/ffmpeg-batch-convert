@@ -21,10 +21,20 @@ cmd/ffbatch/main.go      go-install entry point
              │    └── units
              ├── watch
              │    └── engine
-             ├── web
+             ├── state
              │    ├── engine
+             │    ├── config
+             │    ├── workflow
+             │    └── fsutil
+             ├── studio
+             │    ├── state
+             │    ├── engine
+             │    ├── workflow
+             │    └── watch
+             ├── fsutil
+             ├── web
+             │    ├── studio
              │    ├── doctor
-             │    ├── watch
              │    └── config
              ├── ffmpeg
              ├── audio
@@ -41,6 +51,27 @@ cmd/ffbatch/main.go      go-install entry point
 
 No package imports `cli` or `web`; the engine can be embedded in another
 program without pulling in HTTP or terminal code.
+
+## Durable studio
+
+`internal/studio` owns one queue and one execution slot shared by batch runs and
+workflow runs. `internal/state` persists a small `state.json` (queue, active
+item, history index, watch targets and processed ledger) plus one JSON file per
+batch snapshot and per workflow run. Writes use `internal/fsutil` (temp file,
+sync, atomic replace with a backup fallback). Enqueue is durable before the API
+acknowledges it; a finish-time write failure pauses the queue and exposes a
+retry.
+
+On startup the studio restores queued work, imports terminal runs, restores
+watch targets, and marks any active item or running batch/workflow as
+interrupted. A partial `.part` file is never auto-deleted or resumed. A newer
+state schema refuses to start; corrupt state is quarantined. Workflow requests
+store the validated document at enqueue, and batch requests store the exact
+file list, so later edits cannot change queued work.
+
+The dashboard is a client of the studio: `/api/queue`, `/api/workflows`,
+`/api/workflow-runs`, `/api/tools` and the SSE snapshot. Workflow progress uses
+`workflow.Options.OnProgress`; step transitions use `OnEvent`.
 
 ## Lifecycle of a batch
 
@@ -303,4 +334,11 @@ own config; it is validated, used for that run, and optionally persisted.
   that probes the result with `ProbeAny`.
 - Workflow tests cover strict parsing, templates, conditions, built-in validation
   and real runs for `ts-repair`, `mkv-preserve`, `hls-delivery`, audio extraction
-  and AV1 → SSIM gate → copy.
+  and AV1 → SSIM gate → copy. Event tests cover step ordering, report IDs and
+  the finished report.
+- State tests cover round-trip, newer-schema refusal, corruption quarantine,
+  caps, run snapshots and workflow document validation. Studio tests use fake
+  runners for queue order, pause, promote, cancel, retry, health gating,
+  save-failure rollback/pause, restore of queued and interrupted work, the
+  processed ledger and one shared execution slot. File utilities test backup
+  restore after an injected final-rename failure.

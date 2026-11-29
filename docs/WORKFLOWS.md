@@ -220,10 +220,23 @@ requires `allowInput: true`.
 - The input is never deleted unless a `delete` step explicitly allows it.
 - Existing outputs are refused unless `--overwrite` or `overwrite: true`.
 
+## Dashboard
+
+The **Workflows** screen lists built-ins and user documents, shows the step
+pipeline and runs one input with live step status and FFmpeg progress. Runs can
+be canceled, reports downloaded and history inspected after a restart. A user
+workflow is validated and saved through the same strict parser used by the CLI;
+a built-in name is reserved. The JSON editor refuses unknown fields and name
+mismatches.
+
+A queued workflow stores the validated document, not a reference to the file.
+Editing or deleting the JSON after enqueue cannot change or break that run. The
+dashboard warns before running a workflow that contains a `delete` step.
+
 ## Limitations
 
-- Workflows are CLI-first. Dashboard integration is planned.
 - There is no parallel branch execution yet; steps run sequentially.
 - A `fetch` step (yt-dlp) and an adaptive CRF search step are on the roadmap.
 - Workflow JSON is trusted input: only run workflows you understand, because
   `copy` and `delete` can touch any path you give them.
+- A workflow is one input file per run; queue multiple runs for a folder.

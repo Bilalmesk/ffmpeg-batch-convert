@@ -2,8 +2,64 @@
 
 The dashboard is a single-page app over a small JSON API. All endpoints are
 served from the same origin as the UI (default `http://127.0.0.1:8737`).
-Multi-step workflows are currently a CLI feature (`ffbatch workflow`); see
-[WORKFLOWS.md](WORKFLOWS.md).
+Workflows are available through both the CLI (`ffbatch workflow`) and the
+dashboard. Persistent state lives in the platform user config folder unless
+`serve --state DIR` or `FFBATCH_STATE` is set.
+
+## Studio and queue
+
+- `GET /api/queue` → `{paused, warning, active, queued, history}`. Work items
+  include `id`, `kind` (`batch|workflow`), `status`
+  (`queued|running|done|partial|failed|canceled|interrupted`), `title`,
+  `createdAt`, `startedAt`, `finishedAt`, `runId`, `workflowRunId`, the frozen
+  `batch` or `workflow` request, and a `run` or `workflowRun` live summary.
+- `POST /api/queue/pause` `{paused: bool}` pauses starting new work; the active
+  item continues.
+- `DELETE /api/queue/{id}` cancels queued work.
+- `POST /api/queue/{id}/promote` moves queued work to the front.
+- `POST /api/state/save` retries a failed state write and unpauses on success.
+- `POST /api/work/{id}/retry` re-enqueues a failed or interrupted history item
+  from its frozen request.
+
+`POST /api/runs` now enqueues a batch and normally returns `202` with
+`{work, run?}`; `201` is returned when the run snapshot is already available.
+`POST /api/runs/{id}/retry` returns the same queued shape.
+
+## Workflow API
+
+- `GET /api/workflows` → `{workflows: [{name, description, stepCount, source,
+  editable, error, steps}]}`.
+- `GET /api/workflows/{name}` → `{name, workflow, json, source, editable}`.
+  Built-in names are read-only.
+- `PUT /api/workflows/{name}` `{json: "..."}` validates the document, requires
+  the embedded name to match the path, and saves it in the state folder.
+- `DELETE /api/workflows/{name}` deletes a user workflow.
+- `POST /api/workflows/{name}/run`
+  `{input, outputDir?, overwrite?, keepWork?, vars?}` freezes the validated
+  document and enqueues it. Returns `202`.
+- `GET /api/workflow-runs` → `{runs}` persisted summaries.
+- `GET /api/workflow-runs/{id}` → live or persisted snapshot, including steps,
+  progress and the final report.
+- `GET /api/workflow-runs/{id}/report` downloads the report.
+- `POST /api/workflow-runs/{id}/cancel` cancels the active workflow run.
+
+## Tools and preview
+
+- `GET /api/tools` detects optional tools (`?refresh=1` bypasses the 60s cache).
+- `POST /api/preview` `{config, input?, output?}` returns the exact FFmpeg
+  command and warnings. The dashboard uses this instead of duplicating argv
+  logic in JavaScript.
+- `GET /api/fs?path=...&files=1` includes regular files in the folder browser,
+  used by the workflow input picker.
+
+## SSE snapshot
+
+`GET /api/events` first sends `event: snapshot` with
+`{queue, activeRun, runs, workflowRuns}`. Workflow events are
+`workflow.started`, `workflow.step`, `workflow.progress`, `workflow.log` and
+`workflow.finished`; queue events are `queue.updated`, `work.started`,
+`work.finished` and `state.error`. A client can always recover by refetching
+the snapshot endpoints after reconnecting.
 
 ## Security rules
 
@@ -30,7 +86,7 @@ Multi-step workflows are currently a CLI feature (`ffbatch workflow`); see
 
 ```json
 {
-  "version": "0.5.0",
+  "version": "0.6.0",
   "commit": "abc1234",
   "platform": "windows/amd64",
   "go": "go1.24.0",
@@ -320,7 +376,7 @@ Runs the same checks as `ffbatch doctor`:
 ```json
 {
   "generatedAt": "...",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "platform": "windows/amd64",
   "goVersion": "go1.24.0",
   "cpus": 8,

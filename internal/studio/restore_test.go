@@ -154,6 +154,36 @@ func TestClosePersistsQueue(t *testing.T) {
 	}
 }
 
+func TestStudioSurvivesRestart(t *testing.T) {
+	dir := t.TempDir()
+	store, err := state.New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := New(Options{Store: store, Batches: newFakeBatchRunner(), Workflows: WorkflowRunnerFunc(func(context.Context, workflow.Workflow, workflow.Options) (*workflow.Report, error) { return nil, nil }), Config: config.Default})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.SetPaused(true); err != nil {
+		t.Fatal(err)
+	}
+	queued, err := first.EnqueueBatch(context.Background(), batchRequest(t, "a.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	second, err := New(Options{Store: store, Batches: newFakeBatchRunner(), Workflows: WorkflowRunnerFunc(func(context.Context, workflow.Workflow, workflow.Options) (*workflow.Report, error) { return nil, nil }), Config: config.Default})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := second.Queue()
+	if !q.Paused || len(q.Queued) != 1 || q.Queued[0].ID != queued.Work.ID {
+		t.Fatalf("%+v", q)
+	}
+}
+
 func TestStudioRunsBatchWithRealFFmpeg(t *testing.T) {
 	cfg := config.Default()
 	tool, err := ffmpeg.Locate(cfg.FFmpegPath, cfg.FFprobePath)

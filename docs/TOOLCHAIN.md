@@ -35,8 +35,6 @@ All of these capabilities are also available as typed steps in
 `copy`, `delete`). See [WORKFLOWS.md](WORKFLOWS.md) for multi-tool recipes such
 as `multi-delivery`.
 
-| `ffbatch audio` | FFmpeg | Extract one audio track to FLAC, Opus, MP3, M4A or WAV with optional loudness normalization |
-
 ### Examples
 
 ```powershell
