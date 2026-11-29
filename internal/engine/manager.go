@@ -25,7 +25,7 @@ var (
 	ErrNoFailures = errors.New("run has no failed jobs")
 )
 
-const historyLimit = 30
+const historyLimit = 100
 
 // Manager owns the single active batch, its history and event subscribers.
 type Manager struct {
@@ -90,6 +90,7 @@ func (m *Manager) Start(ctx context.Context, cfg config.Config, paths []string) 
 		Config:    cfg,
 		Jobs:      jobs,
 		StartedAt: time.Now(),
+		done:      make(chan struct{}),
 	}
 	run.logFile = openRunLog(cfg.LogFile)
 
@@ -161,6 +162,9 @@ func (m *Manager) execute(ctx context.Context, run *Run) {
 		m.mu.Unlock()
 
 		m.broadcast(Event{Type: "run.finished", At: time.Now(), Run: &final.RunSummary, Jobs: final.Jobs})
+		if run.done != nil {
+			close(run.done)
+		}
 	}()
 
 	pending := 0
@@ -312,6 +316,86 @@ func (m *Manager) Snapshot(id string) (*RunSnapshot, bool) {
 		}
 	}
 	return nil, false
+}
+
+// Done returns a channel closed when the run leaves the active slot. A
+// restored terminal run returns an already-closed channel.
+func (m *Manager) Done(id string) (<-chan struct{}, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, run := range m.history {
+		if run.ID == id {
+			if run.done == nil {
+				run.done = make(chan struct{})
+				close(run.done)
+			}
+			return run.done, true
+		}
+	}
+	return nil, false
+}
+
+// Restore imports terminal run snapshots into history without making any of
+// them active. Non-terminal snapshots are marked canceled with their pending
+// and running jobs closed out.
+func (m *Manager) Restore(snapshots []*RunSnapshot) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	seen := make(map[string]bool, len(m.history)+len(snapshots))
+	for _, run := range m.history {
+		seen[run.ID] = true
+	}
+	now := time.Now()
+	imported := make([]*Run, 0, len(snapshots))
+	for _, snapshot := range snapshots {
+		if snapshot == nil || snapshot.ID == "" || seen[snapshot.ID] {
+			continue
+		}
+		seen[snapshot.ID] = true
+		jobs := make([]*Job, 0, len(snapshot.Jobs))
+		for _, job := range snapshot.Jobs {
+			if job == nil {
+				continue
+			}
+			copy := job.Clone()
+			if !copy.Status.Terminal() {
+				finished := now
+				copy.Status = StatusCanceled
+				copy.Stage = ""
+				copy.Error = "interrupted by restart"
+				copy.FinishedAt = &finished
+			}
+			jobs = append(jobs, copy)
+		}
+		status := snapshot.Status
+		errText := snapshot.Error
+		if !status.Terminal() {
+			status = StatusCanceled
+			if errText == "" {
+				errText = "interrupted by restart"
+			}
+		}
+		done := make(chan struct{})
+		close(done)
+		imported = append(imported, &Run{
+			ID:         snapshot.ID,
+			Status:     status,
+			Mode:       snapshot.Mode,
+			Root:       snapshot.Root,
+			Config:     snapshot.Config,
+			Jobs:       jobs,
+			Log:        append([]LogEntry(nil), snapshot.Log...),
+			StartedAt:  snapshot.StartedAt,
+			FinishedAt: snapshot.FinishedAt,
+			Error:      errText,
+			done:       done,
+		})
+	}
+	m.history = append(imported, m.history...)
+	if len(m.history) > historyLimit {
+		m.history = m.history[:historyLimit]
+	}
+	return nil
 }
 
 // Latest returns the newest run snapshot, if any.

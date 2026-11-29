@@ -60,8 +60,10 @@ type Job struct {
 	VideoCodec string `json:"videoCodec,omitempty"`
 	AudioCodec string `json:"audioCodec,omitempty"`
 
-	Command  string   `json:"command,omitempty"`
-	Warnings []string `json:"warnings,omitempty"`
+	Command         string     `json:"command,omitempty"`
+	ExecutedCommand string     `json:"executedCommand,omitempty"`
+	SourceMTime     *time.Time `json:"sourceMTime,omitempty"`
+	Warnings        []string   `json:"warnings,omitempty"`
 
 	Verified         bool   `json:"verified,omitempty"`
 	Verification     string `json:"verification,omitempty"`
@@ -120,6 +122,7 @@ type Run struct {
 	Canceling  bool
 
 	logFile *os.File // owned by the execution goroutine
+	done    chan struct{}
 }
 
 // RunSummary is the small, frequently-broadcast view of a run.

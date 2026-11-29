@@ -90,6 +90,12 @@ func validateOutput(cfg config.Config, source, output *mediainfo.Info) error {
 	return nil
 }
 
+// EffectiveDurationMs is the expected output duration after trimming. It is
+// exported so workflow convert steps use the same progress denominator.
+func EffectiveDurationMs(cfg config.Config, source *mediainfo.Info) int64 {
+	return expectedDurationMs(cfg, source)
+}
+
 func expectedDurationMs(cfg config.Config, source *mediainfo.Info) int64 {
 	if source == nil || source.DurationMs <= 0 {
 		return 0
@@ -97,6 +103,9 @@ func expectedDurationMs(cfg config.Config, source *mediainfo.Info) int64 {
 	start, _ := units.ParseTimecode(cfg.TrimStart)
 	end, _ := units.ParseTimecode(cfg.TrimEnd)
 	if cfg.TrimEnd != "" {
+		if end.Milliseconds() > source.DurationMs {
+			end = time.Duration(source.DurationMs) * time.Millisecond
+		}
 		if end > start {
 			return (end - start).Milliseconds()
 		}

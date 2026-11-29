@@ -58,7 +58,8 @@ func runCSV(snapshot *RunSnapshot) ([]byte, error) {
 		"id", "status", "name", "input", "output", "size_bytes", "output_bytes",
 		"duration_ms", "resolution", "video_codec", "audio_codec", "started_at",
 		"finished_at", "error", "reason", "warnings", "verified", "verification",
-		"source_sha256", "output_sha256", "source_archived_to",
+		"source_sha256", "output_sha256", "source_archived_to", "source_mtime",
+		"executed_command",
 	}
 	if err := writer.Write(header); err != nil {
 		return nil, err
@@ -86,6 +87,8 @@ func runCSV(snapshot *RunSnapshot) ([]byte, error) {
 			job.SourceSHA256,
 			job.OutputSHA256,
 			job.SourceArchivedTo,
+			formatTime(job.SourceMTime),
+			job.ExecutedCommand,
 		}
 		if err := writer.Write(row); err != nil {
 			return nil, err

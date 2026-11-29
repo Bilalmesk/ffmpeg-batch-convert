@@ -203,10 +203,6 @@ func Plan(cfg config.Config, files []string) ([]*Job, []string, error) {
 	}
 
 	for index, input := range files {
-		info, err := os.Stat(input)
-		if err != nil {
-			return nil, warnings, fmt.Errorf("stat %s: %w", input, err)
-		}
 		ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(input)), ".")
 		base := strings.TrimSuffix(filepath.Base(input), filepath.Ext(input))
 
@@ -216,15 +212,32 @@ func Plan(cfg config.Config, files []string) ([]*Job, []string, error) {
 		}
 		output := filepath.Join(outDir, base+cfg.ExtFor())
 
+		info, statErr := os.Stat(input)
+		if statErr != nil {
+			jobs = append(jobs, &Job{
+				ID:     fmt.Sprintf("job-%03d", index+1),
+				Name:   filepath.Base(input),
+				Input:  input,
+				Output: output,
+				Ext:    ext,
+				Mode:   cfg.Mode,
+				Status: StatusFailed,
+				Error:  "input is no longer available: " + input,
+			})
+			reserved[pathKey(output)] = true
+			continue
+		}
+		modTime := info.ModTime()
 		job := &Job{
-			ID:        fmt.Sprintf("job-%03d", index+1),
-			Name:      filepath.Base(input),
-			Input:     input,
-			Output:    output,
-			Ext:       ext,
-			Mode:      cfg.Mode,
-			SizeBytes: info.Size(),
-			Status:    StatusPending,
+			ID:          fmt.Sprintf("job-%03d", index+1),
+			Name:        filepath.Base(input),
+			Input:       input,
+			Output:      output,
+			Ext:         ext,
+			Mode:        cfg.Mode,
+			SizeBytes:   info.Size(),
+			SourceMTime: &modTime,
+			Status:      StatusPending,
 		}
 
 		switch {

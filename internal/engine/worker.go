@@ -144,14 +144,19 @@ func (m *Manager) runConvert(ctx context.Context, run *Run, job *Job) {
 	displayCmd := strings.Replace(build.Command, temp, job.Output, 1)
 	m.setJob(run, job, "job.updated", func() {
 		job.Command = displayCmd
+		job.ExecutedCommand = build.Command
 		job.Warnings = append(job.Warnings, build.Warnings...)
 	})
 	for _, warning := range build.Warnings {
 		m.log(run, "warn", job.Name+": "+warning)
 	}
 
+	totalMs := EffectiveDurationMs(cfg, info)
+	if totalMs <= 0 {
+		totalMs = info.DurationMs
+	}
 	result, err := m.tool.Run(ctx, build.Args, ffmpeg.RunOptions{
-		TotalMs: info.DurationMs,
+		TotalMs: totalMs,
 		OnProgress: func(progress ffmpeg.Progress) {
 			m.updateProgress(run, job, progress)
 		},
@@ -350,6 +355,7 @@ func (m *Manager) runRename(ctx context.Context, run *Run, job *Job) {
 	m.setJob(run, job, "job.updated", func() {
 		job.Stage = "renaming"
 		job.Command = command
+		job.ExecutedCommand = command
 	})
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		m.failJob(run, job, fmt.Errorf("create output folder: %w", err))
@@ -373,6 +379,18 @@ func (m *Manager) runRename(ctx context.Context, run *Run, job *Job) {
 		}
 		verification = "passed"
 	}
+	var outputHash string
+	if hashSource {
+		outputHash, err = hashutil.SHA256(ctx, dest)
+		if err != nil {
+			m.failJob(run, job, fmt.Errorf("hash renamed output: %w", err))
+			return
+		}
+		if outputHash != sourceHash {
+			m.failJob(run, job, fmt.Errorf("renamed output hash does not match the source"))
+			return
+		}
+	}
 	now := time.Now()
 	m.setJob(run, job, "job.done", func() {
 		job.Output = dest
@@ -385,7 +403,7 @@ func (m *Manager) runRename(ctx context.Context, run *Run, job *Job) {
 		job.Verification = verification
 		if hashSource {
 			job.SourceSHA256 = sourceHash
-			job.OutputSHA256 = sourceHash
+			job.OutputSHA256 = outputHash
 		}
 		job.FinishedAt = &now
 	})
