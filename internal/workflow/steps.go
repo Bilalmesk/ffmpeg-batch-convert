@@ -24,12 +24,12 @@ import (
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/toolchain"
 )
 
-func runStep(ctx context.Context, step Step, params map[string]any, state *runState, tool ffmpeg.Tool) (*stepResult, error) {
+func runStep(ctx context.Context, step Step, params map[string]any, state *runState, tool ffmpeg.Tool, progress func(ffmpeg.Progress)) (*stepResult, error) {
 	switch step.Type {
 	case "probe":
 		return runProbe(ctx, params, state, tool)
 	case "convert":
-		return runConvert(ctx, params, state, tool)
+		return runConvert(ctx, params, state, tool, progress)
 	case "quality":
 		return runQuality(ctx, params, state, tool)
 	case "mux":
@@ -59,7 +59,7 @@ func runProbe(ctx context.Context, _ map[string]any, state *runState, tool ffmpe
 	return &stepResult{Path: state.Input, Info: info, Values: probe}, nil
 }
 
-func runConvert(ctx context.Context, params map[string]any, state *runState, tool ffmpeg.Tool) (*stepResult, error) {
+func runConvert(ctx context.Context, params map[string]any, state *runState, tool ffmpeg.Tool, progress func(ffmpeg.Progress)) (*stepResult, error) {
 	input := absolutePath(paramString(params, "input", state.LastOutput), state.OutputDir)
 	output := absolutePath(paramString(params, "output", ""), state.OutputDir)
 	if output == "" {
@@ -116,7 +116,11 @@ func runConvert(ctx context.Context, params map[string]any, state *runState, too
 	}
 
 	build := ffmpeg.Build(ffmpeg.BuildRequest{Cfg: cfg, Input: input, Output: temp, Info: source})
-	result, err := tool.Run(ctx, build.Args, ffmpeg.RunOptions{TotalMs: source.DurationMs})
+	totalMs := engine.EffectiveDurationMs(cfg, source)
+	if totalMs <= 0 {
+		totalMs = source.DurationMs
+	}
+	result, err := tool.Run(ctx, build.Args, ffmpeg.RunOptions{TotalMs: totalMs, OnProgress: progress})
 	if err != nil {
 		_ = os.Remove(temp)
 		return nil, err

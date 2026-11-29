@@ -13,15 +13,18 @@ import (
 
 // Options configures one workflow run.
 type Options struct {
-	Input     string
-	OutputDir string
-	WorkDir   string
-	Overwrite bool
-	KeepWork  bool
-	Vars      map[string]any
-	ToolPaths map[string]string
-	FFmpeg    ffmpeg.Tool
-	Log       func(level, message string)
+	Input      string
+	OutputDir  string
+	WorkDir    string
+	Overwrite  bool
+	KeepWork   bool
+	Vars       map[string]any
+	ToolPaths  map[string]string
+	FFmpeg     ffmpeg.Tool
+	Log        func(level, message string)
+	RunID      string
+	OnEvent    func(Event)
+	OnProgress func(stepID string, progress ffmpeg.Progress)
 }
 
 // StepReport records one step's outcome.
@@ -40,6 +43,7 @@ type StepReport struct {
 
 // Report is the machine-readable result of a workflow run.
 type Report struct {
+	ID         string       `json:"id,omitempty"`
 	Workflow   string       `json:"workflow"`
 	Input      string       `json:"input"`
 	OutputDir  string       `json:"outputDir"`
@@ -111,7 +115,12 @@ func Run(ctx context.Context, wf Workflow, opts Options) (*Report, error) {
 		LastOutput: input,
 		Vars:       opts.Vars,
 	}
+	runID := opts.RunID
+	if runID == "" {
+		runID = newReportID()
+	}
 	report := &Report{
+		ID:        runID,
 		Workflow:  wf.Name,
 		Input:     input,
 		OutputDir: outputDir,
@@ -119,6 +128,10 @@ func Run(ctx context.Context, wf Workflow, opts Options) (*Report, error) {
 		Status:    "done",
 		StartedAt: time.Now(),
 	}
+	emit(opts.OnEvent, Event{Kind: "started"})
+	defer func() {
+		emit(opts.OnEvent, Event{Kind: "finished", Report: report})
+	}()
 	failed := false
 	for _, step := range wf.Steps {
 		stepReport := StepReport{ID: step.ID, Type: step.Type, StartedAt: time.Now()}
@@ -137,6 +150,7 @@ func Run(ctx context.Context, wf Workflow, opts Options) (*Report, error) {
 				stepReport.Status = "skipped"
 				stepReport.FinishedAt = time.Now()
 				report.Steps = append(report.Steps, stepReport)
+				emit(opts.OnEvent, Event{Kind: "step.skipped", StepID: step.ID, StepType: step.Type, Status: "skipped"})
 				logf("info", fmt.Sprintf("skip %s (%s): condition is false", step.ID, step.Type))
 				continue
 			}
@@ -152,10 +166,11 @@ func Run(ctx context.Context, wf Workflow, opts Options) (*Report, error) {
 			report.FinishedAt = time.Now()
 			return report, err
 		}
+		emit(opts.OnEvent, Event{Kind: "step.started", StepID: step.ID, StepType: step.Type, Status: "running"})
 		var result *stepResult
 		attempts := step.Retries + 1
 		for attempt := 1; attempt <= attempts; attempt++ {
-			result, err = runStep(ctx, step, params, state, opts.FFmpeg)
+			result, err = runStep(ctx, step, params, state, opts.FFmpeg, runProgress(step.ID, opts.OnProgress))
 			if err == nil {
 				break
 			}
@@ -168,6 +183,7 @@ func Run(ctx context.Context, wf Workflow, opts Options) (*Report, error) {
 			stepReport.Status = "failed"
 			stepReport.Error = err.Error()
 			report.Steps = append(report.Steps, stepReport)
+			emit(opts.OnEvent, Event{Kind: "step.failed", StepID: step.ID, StepType: step.Type, Status: "failed", Error: err.Error()})
 			if step.OnError == "continue" {
 				failed = true
 				logf("warn", fmt.Sprintf("%s failed, continuing: %v", step.ID, err))
@@ -190,6 +206,10 @@ func Run(ctx context.Context, wf Workflow, opts Options) (*Report, error) {
 		stepReport.Manifest = result.Manifest
 		stepReport.Score = result.Score
 		report.Steps = append(report.Steps, stepReport)
+		emit(opts.OnEvent, Event{
+			Kind: "step.finished", StepID: step.ID, StepType: step.Type, Status: "done",
+			Output: result.Output, Path: result.Path, Manifest: result.Manifest, Score: result.Score,
+		})
 		if result.Output != "" {
 			logf("done", result.Output)
 		} else if result.Manifest != "" {
