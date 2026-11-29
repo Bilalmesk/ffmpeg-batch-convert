@@ -192,6 +192,16 @@
     watch: null,
     watchTimer: 0,
     configSyncTimer: 0,
+    queue: null,
+    workflows: [],
+    selectedWorkflow: "",
+    workflowDetail: null,
+    workflowRun: null,
+    workflowHistory: [],
+    tools: [],
+    previewCommand: "",
+    workflowEditTarget: null,
+    workflowInput: "",
   };
 
   const RECENT_KEY = "ffbatch.recentFolders";
@@ -282,6 +292,18 @@
       title: "Convert",
       subtitle: "Stream-copy or re-encode a folder, then watch it happen live.",
     },
+    queue: {
+      title: "Queue",
+      subtitle: "Active work, what is next, and what just finished.",
+    },
+    workflows: {
+      title: "Workflows",
+      subtitle: "Typed pipelines you can run, inspect and edit.",
+    },
+    tools: {
+      title: "Tools",
+      subtitle: "Detected companions, versions and capabilities.",
+    },
     watch: {
       title: "Watch",
       subtitle: "Drop files into a folder; FFBatch converts them once they settle.",
@@ -313,6 +335,9 @@
     if (updateHash && location.hash !== `#/${view}`) {
       history.replaceState(null, "", `#/${view}`);
     }
+    if (view === "queue") refreshQueue();
+    if (view === "workflows") refreshWorkflows();
+    if (view === "tools") refreshTools();
     if (view === "runs") refreshRuns({ select: true });
     if (view === "watch") {
       refreshWatch();
@@ -453,7 +478,9 @@
     const previous = state.config.mode;
     state.config.mode = mode;
     $$("[data-mode]").forEach((button) => {
-      button.classList.toggle("is-active", button.dataset.mode === mode);
+      const active = button.dataset.mode === mode;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
     });
     if (state.scan && (mode === "rename") !== (previous === "rename")) {
       state.scan = null;
@@ -535,91 +562,13 @@
     slider.setAttribute("aria-valuetext", label);
   }
 
-  function commandGroups() {
-    const cfg = state.config;
-    if (!cfg) return [];
-    let inputExt = (cfg.extensions && cfg.extensions[0]) || "ts";
-    if (cfg.mode === "rename" && inputExt === cfg.format) {
-      inputExt = cfg.format === "ts" ? "mp4" : "ts";
-    }
-    const output = `output.${cfg.format || "mp4"}`;
-    if (cfg.mode === "rename") {
-      return [`move "input.${inputExt}" "${output}"`];
-    }
-
-    const groups = ["ffmpeg"];
-    if (cfg.genPts) groups.push("-fflags +genpts");
-    groups.push(`-i "input.${inputExt}"`);
-    if (cfg.trimStart) groups.push(`-ss ${cfg.trimStart}`);
-    if (cfg.audioCodec !== "none") {
-      if (cfg.audioTracks === "first") {
-        groups.push("-map 0:v:0 -map 0:a:0?");
-      } else if (cfg.audioTracks === "preferred" && cfg.audioLanguage) {
-        groups.push(`-map 0:v:0 -map 0:a:m:language:${cfg.audioLanguage}?`);
-      } else {
-        groups.push("-map 0:v:0 -map 0:a?");
-      }
-    } else {
-      groups.push("-map 0:v:0");
-    }
-
-    if (cfg.mode === "encode") {
-      let encoder = "libx264";
-      let speed = `-preset ${cfg.preset}`;
-      if (cfg.videoCodec === "h265" || cfg.videoCodec === "hevc") {
-        encoder = "libx265";
-      } else if (cfg.videoCodec === "av1") {
-        encoder = cfg.av1Encoder === "aom" ? "libaom-av1" : cfg.av1Encoder === "rav1e" ? "librav1e" : "libsvtav1";
-        const svt = { ultrafast: 13, superfast: 12, veryfast: 11, faster: 10, fast: 9, medium: 8, slow: 6, slower: 4, veryslow: 2 };
-        const aom = { ultrafast: 8, superfast: 8, veryfast: 7, faster: 6, fast: 5, medium: 4, slow: 3, slower: 2, veryslow: 0 };
-        const rav1e = { ultrafast: 10, superfast: 10, veryfast: 9, faster: 8, fast: 7, medium: 6, slow: 4, slower: 2, veryslow: 1 };
-        if (cfg.av1Encoder === "aom") speed = `-cpu-used ${aom[cfg.preset] ?? 4}`;
-        else if (cfg.av1Encoder === "rav1e") speed = `-speed ${rav1e[cfg.preset] ?? 6}`;
-        else speed = `-preset ${svt[cfg.preset] ?? 8}`;
-      }
-      groups.push(`-c:v ${encoder} ${speed} -crf ${cfg.crf} -pix_fmt yuv420p`);
-    } else {
-      groups.push("-c:v copy");
-    }
-
-    if (cfg.audioCodec === "copy") {
-      groups.push("-c:a copy");
-    } else if (cfg.audioCodec !== "none") {
-      groups.push(`-c:a ${cfg.audioCodec === "opus" ? "libopus" : "aac"} -b:a ${cfg.audioBitrate || "192k"}`);
-    }
-
-    if (cfg.subtitleCodec !== "none") {
-      let subtitle = cfg.subtitleCodec;
-      if (subtitle === "auto") subtitle = ["mp4", "mov"].includes(cfg.format) ? "mov_text" : "copy";
-      groups.push(`-c:s ${subtitle}`);
-    }
-
-    if (cfg.aspect) groups.push(`-aspect ${cfg.aspect}`);
-    if (cfg.trimEnd) {
-      const start = timecodeSeconds(cfg.trimStart);
-      const end = timecodeSeconds(cfg.trimEnd);
-      if (Number.isFinite(start) && Number.isFinite(end) && end > start) {
-        groups.push(`-t ${(end - start).toFixed(3)}`);
-      }
-    }
-    if (cfg.faststart && ["mp4", "mov"].includes(cfg.format)) groups.push("-movflags +faststart");
-    groups.push(`"${output}"`);
-    return groups;
-  }
-
-  function commandTemplate() {
-    return commandGroups().join(" ");
-  }
-
-  function renderCommandPreview() {
+  function renderCommandText(command) {
     const target = $("#commandPreview");
-    if (!target || !state.config) return;
-    const groups = commandGroups();
+    if (!target) return;
     target.replaceChildren();
-    groups.forEach((line, lineIndex) => {
-      if (lineIndex > 0) target.append(document.createTextNode("  "));
-      const tokens = line.split(" ");
-      tokens.forEach((token, tokenIndex) => {
+    String(command || "").split("\n").forEach((line, lineIndex) => {
+      if (lineIndex > 0) target.append(document.createTextNode("\n"));
+      line.split(" ").forEach((token, tokenIndex) => {
         const span = document.createElement("span");
         if (lineIndex === 0 && tokenIndex === 0) span.className = "cmd-bin";
         else if (token.startsWith("-")) span.className = "cmd-flag";
@@ -627,14 +576,33 @@
         else span.className = "cmd-value";
         span.textContent = token;
         target.append(span);
-        if (tokenIndex < tokens.length - 1) target.append(document.createTextNode(" "));
+        if (tokenIndex < line.split(" ").length - 1) target.append(document.createTextNode(" "));
       });
-      if (lineIndex < groups.length - 1) target.append(document.createTextNode("\n"));
     });
   }
 
+  const refreshPreview = debounce(async () => {
+    if (!state.config) return;
+    try {
+      const data = await api("/api/preview", { method: "POST", body: { config: state.config } });
+      state.previewCommand = data.command || "";
+      renderCommandText(state.previewCommand);
+    } catch {
+      renderCommandText("ffmpeg — preview unavailable");
+    }
+  }, 250);
+
+  function renderCommandPreview() {
+    if (!state.config) return;
+    refreshPreview();
+  }
+
   async function copyCommand() {
-    const command = commandTemplate();
+    const command = state.previewCommand;
+    if (!command) {
+      toast("warn", "Preview is still loading", "Try again in a moment.");
+      return;
+    }
     try {
       await navigator.clipboard.writeText(command);
       toast("ok", "Command copied", "Paste it in a terminal to run it once.");
@@ -1091,14 +1059,18 @@
   }
 
   function updateNavBadge(view, count) {
-    const badge = view === "runs" ? $("#navRunCount") : $("#navWatchCount");
+    const meta = {
+      runs: { id: "navRunCount", label: "Runs" },
+      watch: { id: "navWatchCount", label: "Watch" },
+      queue: { id: "navQueueCount", label: "Queue" },
+    }[view];
+    if (!meta) return;
+    const badge = $(`#${meta.id}`);
+    if (!badge) return;
     badge.textContent = String(count);
     badge.hidden = count === 0;
     const button = document.querySelector(`.nav-item[data-view="${view}"]`);
-    if (button) {
-      const label = view === "runs" ? "Runs" : "Watch";
-      button.setAttribute("aria-label", count > 0 ? `${label} ${count}` : label);
-    }
+    if (button) button.setAttribute("aria-label", count > 0 ? `${meta.label} ${count}` : meta.label);
   }
 
   async function refreshRuns({ select = true } = {}) {
@@ -1212,6 +1184,7 @@
     const active = snapshot.status === "running" || snapshot.status === "pending";
     $("#cancelRun").hidden = !active;
     $("#cancelRun").disabled = Boolean(snapshot.canceling);
+    $("#cancelLabel").textContent = snapshot.canceling ? "Cancelling…" : "Cancel batch";
     $("#reportJson").disabled = false;
     $("#reportCsv").disabled = false;
   }
@@ -1342,10 +1315,76 @@
     const speedSub = document.createElement("span");
     speed.append(speedMain, speedSub);
 
-    item.append(icon, main, progressWrap, speed);
-    const refs = { li: item, icon, name, meta, error, stage, pct, bar, speedMain, speedSub };
+    const details = document.createElement("details");
+    details.className = "job-details";
+    const summary = document.createElement("summary");
+    summary.textContent = "Details";
+    const body = document.createElement("div");
+    body.className = "job-details-body";
+    details.append(summary, body);
+
+    item.append(icon, main, progressWrap, speed, details);
+    const refs = { li: item, icon, name, meta, error, stage, pct, bar, speedMain, speedSub, detailBody: body };
     updateJobRow(job, refs);
     return refs;
+  }
+
+  function renderJobDetails(job, target) {
+    if (!target) return;
+    target.replaceChildren();
+    const line = (label, value, { code = false, copy = false } = {}) => {
+      if (!value) return;
+      const row = document.createElement("div");
+      row.className = "job-detail-row";
+      const name = document.createElement("span");
+      name.className = "job-detail-label";
+      name.textContent = label;
+      const text = document.createElement(code ? "code" : "span");
+      text.className = "job-detail-value";
+      text.textContent = value;
+      row.append(name, text);
+      if (copy) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "link-btn";
+        button.textContent = "Copy";
+        button.addEventListener("click", async () => {
+          try { await navigator.clipboard.writeText(value); toast("ok", "Copied", label); }
+          catch { toast("bad", "Clipboard unavailable"); }
+        });
+        row.append(button);
+      }
+      target.append(row);
+    };
+    line("Executed command", job.executedCommand || job.command, { code: true, copy: true });
+    line("Display command", job.command && job.command !== job.executedCommand ? job.command : "", { code: true });
+    line("Verification", job.verification ? `${job.verification}${job.verified ? "" : " (not verified)"}` : "");
+    line("Reason", job.reason);
+    line("Output size", job.outputBytes ? fmtBytes(job.outputBytes) : "");
+    line("Source SHA-256", job.sourceSha256, { copy: true });
+    line("Output SHA-256", job.outputSha256, { copy: true });
+    line("Archived to", job.sourceArchivedTo);
+    if (Array.isArray(job.warnings) && job.warnings.length > 0) {
+      const warnings = document.createElement("ul");
+      warnings.className = "job-warnings";
+      job.warnings.forEach((warning) => {
+        const item = document.createElement("li");
+        item.textContent = warning;
+        warnings.append(item);
+      });
+      target.append(warnings);
+    }
+    if (job.output) {
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "btn btn-ghost";
+      open.textContent = "Open output folder";
+      open.addEventListener("click", async () => {
+        try { await api("/api/reveal", { method: "POST", body: { path: job.output } }); }
+        catch (error) { toast("bad", "Could not open folder", error.message); }
+      });
+      target.append(open);
+    }
   }
 
   function updateJobRow(job, refs = state.jobNodes.get(job.id)) {
@@ -1380,6 +1419,7 @@
     else if (job.outputBytes) refs.speedMain.textContent = fmtBytes(job.outputBytes);
     else refs.speedMain.textContent = "—";
     refs.speedSub.textContent = job.etaSeconds > 0 ? `ETA ${fmtSeconds(job.etaSeconds)}` : job.status === "done" ? "written" : "";
+    renderJobDetails(job, refs.detailBody);
 
     applyFilterToRow(refs.li, job);
   }
@@ -1491,19 +1531,52 @@
     if (!event) return;
 
     if (type === "snapshot") {
-      const snapshot = event;
-      upsertRunSummary(snapshot);
-      renderRunList();
-      if (!state.currentRunID) {
-        state.currentRunID = snapshot.id;
+      if (event.queue) {
+        state.queue = event.queue;
+        renderQueue();
       }
-      if (state.currentRunID === snapshot.id) {
-        state.runDetail = snapshot;
-        renderRunDetail(snapshot);
+      if (Array.isArray(event.runs)) {
+        state.runs = event.runs;
+        renderRunList();
       }
-      if (snapshot.status === "running" || snapshot.status === "pending") state.activeRun = snapshot;
-      else if (state.activeRun && state.activeRun.id === snapshot.id) state.activeRun = null;
+      if (Array.isArray(event.workflowRuns)) {
+        state.workflowHistory = event.workflowRuns;
+        renderWorkflowHistory();
+      }
+      state.activeRun = event.activeRun || null;
+      if (!state.currentRunID && state.runs.length > 0) state.currentRunID = state.runs[0].id;
       updateStartState();
+      return;
+    }
+
+    if (type === "queue.updated" || type === "work.started" || type === "work.finished" || type === "state.error") {
+      if (event.queue) {
+        state.queue = event.queue;
+        renderQueue();
+      } else {
+        refreshQueue();
+      }
+      if (type === "work.finished") {
+        refreshRuns();
+        refreshWorkflowHistory();
+      }
+      return;
+    }
+
+    if (type.startsWith("workflow.")) {
+      if (event.workflow) {
+        state.workflowRun = event.workflow;
+        if (state.view === "workflows") renderWorkflowRun(event.workflow);
+      }
+      if (type === "workflow.finished") {
+        refreshWorkflowHistory();
+        refreshQueue();
+      }
+      return;
+    }
+
+    if (type === "watch.event") {
+      if (state.view === "watch") refreshWatch({ silent: true });
       return;
     }
 
@@ -1540,7 +1613,7 @@
       if (state.runDetail && event.run && state.runDetail.id === event.run.id) {
         state.runDetail.canceling = true;
         renderSummaryUI(state.runDetail);
-        $("#cancelRun").textContent = "Cancelling…";
+        $("#cancelLabel").textContent = "Cancelling…";
       }
       return;
     }
@@ -1628,6 +1701,9 @@
       "run.started", "run.canceling", "run.finished",
       "job.started", "job.updated", "job.progress", "job.done",
       "job.skipped", "job.failed", "job.canceled", "job.planned", "log",
+      "queue.updated", "work.started", "work.finished", "state.error",
+      "workflow.started", "workflow.step", "workflow.progress", "workflow.log", "workflow.finished",
+      "watch.event",
     ];
     types.forEach((type) => {
       source.addEventListener(type, (message) => {
@@ -1659,7 +1735,11 @@
     $$(".filter").forEach((button) => {
       button.addEventListener("click", () => {
         state.filter = button.dataset.filter;
-        $$(".filter").forEach((item) => item.classList.toggle("is-active", item === button));
+        $$(".filter").forEach((item) => {
+          const active = item === button;
+          item.classList.toggle("is-active", active);
+          item.setAttribute("aria-pressed", String(active));
+        });
         applyFilter();
       });
     });
@@ -1954,20 +2034,25 @@
   function openBrowser(mode) {
     state.browser.mode = mode;
     const isWatch = mode === "watch";
+    const isFiles = mode === "workflowInput";
     $("#browserTitle").textContent = mode === "source"
       ? "Choose a source folder"
       : isWatch
         ? "Choose a folder to watch"
-        : mode === "archive"
-          ? "Choose an archive folder"
-          : "Choose an output folder";
+        : isFiles
+          ? "Choose an input file"
+          : mode === "archive"
+            ? "Choose an archive folder"
+            : "Choose an output folder";
     $("#browserSub").textContent = mode === "source"
       ? "FFBatch scans this folder for the configured extensions."
       : isWatch
         ? "New files will be converted using the current Convert settings."
-        : mode === "archive"
-          ? "Verified originals will be moved here after conversion."
-          : "Converted files will be written here.";
+        : isFiles
+          ? "Pick the file this workflow will process."
+          : mode === "archive"
+            ? "Verified originals will be moved here after conversion."
+            : "Converted files will be written here.";
     $("#watchDialogOptions").hidden = !isWatch;
     if (isWatch) {
       $("#watchRecursive").checked = Boolean(state.config && state.config.recursive);
@@ -1979,7 +2064,9 @@
         ? null
         : mode === "archive"
           ? $("#archiveDir")
-          : $("#outputDir");
+          : isFiles
+            ? $("#workflowInput")
+            : $("#outputDir");
     const start = input ? input.value.trim() : $("#sourcePath").value.trim();
     $("#browserPath").value = start || state.browser.path || "";
     $("#browserDialog").showModal();
@@ -1990,11 +2077,15 @@
     const list = $("#browserList");
     list.innerHTML = '<div class="browser-loading">Loading folders…</div>';
     try {
-      const data = await api(`/api/fs?path=${encodeURIComponent(path || "")}`);
+      const files = state.browser.mode === "workflowInput" ? "&files=1" : "";
+      const data = await api(`/api/fs?path=${encodeURIComponent(path || "")}${files}`);
       state.browser.path = data.path;
       $("#browserPath").value = data.path;
-      const folders = data.entries.length;
-      $("#browserStatus").textContent = `${numberFormat.format(folders)} ${folders === 1 ? "folder" : "folders"}`;
+      const folders = data.entries.filter((entry) => entry.isDir).length;
+      const count = data.entries.filter((entry) => !entry.isDir).length;
+      $("#browserStatus").textContent = state.browser.mode === "workflowInput"
+        ? `${numberFormat.format(folders)} folders · ${numberFormat.format(count)} files`
+        : `${numberFormat.format(folders)} ${folders === 1 ? "folder" : "folders"}`;
       $("#browserUp").disabled = !data.parent;
       $("#browserUp").dataset.parent = data.parent || "";
       renderPlaces([...(data.roots || []), ...(data.places || [])], data.path);
@@ -2045,12 +2136,23 @@
       const button = document.createElement("button");
       button.type = "button";
       button.className = "browser-dir";
-      button.append(svgIcon("folder"));
+      button.append(svgIcon(entry.isDir ? "folder" : "film"));
       const label = document.createElement("span");
       label.textContent = entry.name;
       button.append(label);
       button.title = entry.path;
-      button.addEventListener("click", () => loadDirectory(entry.path));
+      if (entry.isDir) {
+        button.addEventListener("click", () => loadDirectory(entry.path));
+      } else {
+        button.addEventListener("click", () => {
+          const input = $("#workflowInput");
+          if (input) {
+            input.value = entry.path;
+            state.workflowInput = entry.path;
+          }
+          $("#browserDialog").close();
+        });
+      }
       list.append(button);
     });
   }
@@ -2099,6 +2201,13 @@
         rememberFolder(path);
         $("#browserDialog").close();
         scanFolder();
+      } else if (state.browser.mode === "workflowInput") {
+        const input = $("#workflowInput");
+        if (input) {
+          input.value = path;
+          state.workflowInput = path;
+        }
+        $("#browserDialog").close();
       } else {
         const isArchive = state.browser.mode === "archive";
         const target = isArchive ? $("#archiveDir") : $("#outputDir");
@@ -2270,6 +2379,585 @@
   }
 
   // -------------------------------------------------------------------------
+  // Queue
+  // -------------------------------------------------------------------------
+  function workStatusLabel(status) {
+    switch (status) {
+      case "queued": return "queued";
+      case "running": return "running";
+      case "done": return "done";
+      case "partial": return "partial";
+      case "failed": return "failed";
+      case "canceled": return "cancelled";
+      case "interrupted": return "interrupted";
+      default: return status || "unknown";
+    }
+  }
+
+  function workStatusTone(status) {
+    if (status === "done") return "ok";
+    if (status === "failed" || status === "interrupted") return "bad";
+    if (status === "partial" || status === "canceled") return "warn";
+    return "info";
+  }
+
+  function workKindLabel(kind) {
+    return kind === "workflow" ? "Workflow" : "Batch";
+  }
+
+  async function refreshQueue() {
+    try {
+      state.queue = await api("/api/queue");
+      renderQueue();
+    } catch (error) {
+      console.warn("refreshQueue", error);
+    }
+  }
+
+  function queueBanner() {
+    const banner = $("#queueBanner");
+    const q = state.queue;
+    if (!q || (!q.warning && !q.paused)) {
+      banner.hidden = true;
+      banner.replaceChildren();
+      return;
+    }
+    banner.hidden = false;
+    banner.replaceChildren();
+    const text = document.createElement("span");
+    text.textContent = q.warning || "Queue is paused. The active item continues; nothing new starts.";
+    banner.append(text);
+    if (q.warning) {
+      const retry = document.createElement("button");
+      retry.className = "btn btn-ghost";
+      retry.type = "button";
+      retry.textContent = "Retry save";
+      retry.addEventListener("click", () => queueAction("/api/state/save", { method: "POST", body: {} }));
+      banner.append(retry);
+    }
+  }
+
+  function renderQueue() {
+    const q = state.queue;
+    if (!q) return;
+    updateNavBadge("queue", (q.queued ? q.queued.length : 0) + (q.active ? 1 : 0));
+    const pause = $("#queuePauseBtn");
+    pause.textContent = q.paused ? "Resume queue" : "Pause queue";
+    pause.setAttribute("aria-pressed", String(Boolean(q.paused)));
+    queueBanner();
+
+    const active = q.active;
+    $("#queueActiveCard").hidden = !active;
+    if (active) {
+      $("#queueActiveKind").textContent = workKindLabel(active.kind);
+      renderQueueActive(active);
+    }
+
+    const list = $("#queueList");
+    list.replaceChildren();
+    (q.queued || []).forEach((item) => list.append(queueRow(item, true)));
+    $("#queueEmpty").hidden = (q.queued || []).length > 0;
+
+    const history = $("#queueHistory");
+    history.replaceChildren();
+    (q.history || []).slice(0, 20).forEach((item) => history.append(queueRow(item, false)));
+    $("#queueHistoryEmpty").hidden = (q.history || []).length > 0;
+  }
+
+  function renderQueueActive(item) {
+    const target = $("#queueActive");
+    target.replaceChildren();
+    const head = document.createElement("div");
+    head.className = "queue-active-head";
+    const title = document.createElement("strong");
+    title.textContent = item.title || workKindLabel(item.kind);
+    const status = document.createElement("span");
+    status.className = "status-chip";
+    status.dataset.tone = workStatusTone(item.status);
+    status.textContent = workStatusLabel(item.status);
+    head.append(title, status);
+
+    const source = document.createElement("p");
+    source.className = "muted ellipsis";
+    source.textContent = item.kind === "workflow"
+      ? `${item.workflow ? item.workflow.name : "workflow"} · ${item.workflow ? item.workflow.input : ""}`
+      : `${item.batch ? item.batch.dir : ""} · ${item.batch ? item.batch.files.length : 0} files`;
+    source.title = source.textContent;
+
+    const progress = Number(item.run ? item.run.percent : item.workflowRun ? item.workflowRun.progress : 0) || 0;
+    const bar = document.createElement("progress");
+    bar.className = "tiny";
+    bar.max = 100;
+    bar.value = Math.min(100, progress);
+    bar.setAttribute("aria-label", `Progress for ${item.title}`);
+
+    const actions = document.createElement("div");
+    actions.className = "queue-actions";
+    const cancel = document.createElement("button");
+    cancel.className = "btn btn-ghost";
+    cancel.type = "button";
+    cancel.textContent = "Cancel";
+    cancel.addEventListener("click", () => cancelActiveWork(item));
+    const open = document.createElement("button");
+    open.className = "btn btn-secondary";
+    open.type = "button";
+    open.textContent = item.kind === "workflow" ? "Open workflow run" : "Open run";
+    open.addEventListener("click", () => {
+      if (item.runId) {
+        switchView("runs");
+        selectRun(item.runId);
+      } else if (item.workflowRunId) {
+        revealWorkflowRun(item.workflowRunId);
+      }
+    });
+    actions.append(cancel, open);
+    target.append(head, source, bar, actions);
+  }
+
+  function queueRow(item, queued) {
+    const row = document.createElement("div");
+    row.className = "queue-row";
+    const position = document.createElement("span");
+    position.className = "queue-position";
+    position.textContent = queued ? String(item.position || "") : "";
+    const main = document.createElement("div");
+    main.className = "queue-row-main";
+    const title = document.createElement("strong");
+    title.textContent = item.title || workKindLabel(item.kind);
+    const meta = document.createElement("span");
+    meta.className = "muted";
+    const when = item.startedAt || item.createdAt;
+    meta.textContent = `${workKindLabel(item.kind)} · ${workStatusLabel(item.status)}${when ? ` · ${fmtRelative(when)}` : ""}${item.error ? ` · ${item.error}` : ""}`;
+    main.append(title, meta);
+    const actions = document.createElement("div");
+    actions.className = "queue-actions";
+    if (queued) {
+      const promote = document.createElement("button");
+      promote.className = "btn btn-ghost";
+      promote.type = "button";
+      promote.textContent = "Promote";
+      promote.addEventListener("click", () => queueAction(`/api/queue/${encodeURIComponent(item.id)}/promote`, { method: "POST", body: {} }));
+      const remove = document.createElement("button");
+      remove.className = "btn btn-ghost";
+      remove.type = "button";
+      remove.textContent = "Remove";
+      remove.addEventListener("click", () => queueAction(`/api/queue/${encodeURIComponent(item.id)}`, { method: "DELETE" }));
+      actions.append(promote, remove);
+    } else if (item.status === "failed" || item.status === "interrupted") {
+      const retry = document.createElement("button");
+      retry.className = "btn btn-ghost";
+      retry.type = "button";
+      retry.textContent = "Retry";
+      retry.addEventListener("click", () => queueAction(`/api/work/${encodeURIComponent(item.id)}/retry`, { method: "POST", body: {} }));
+      actions.append(retry);
+    }
+    row.append(position, main, actions);
+    return row;
+  }
+
+  async function queueAction(path, options) {
+    try {
+      await api(path, options);
+      await refreshQueue();
+    } catch (error) {
+      toast("bad", "Queue action failed", error.message);
+    }
+  }
+
+  async function cancelActiveWork(item) {
+    if (item.workflowRunId) {
+      await queueAction(`/api/workflow-runs/${encodeURIComponent(item.workflowRunId)}/cancel`, { method: "POST", body: {} });
+    } else if (item.runId) {
+      await queueAction(`/api/runs/${encodeURIComponent(item.runId)}/cancel`, { method: "POST", body: {} });
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Workflows
+  // -------------------------------------------------------------------------
+  async function refreshWorkflows() {
+    try {
+      const data = await api("/api/workflows");
+      state.workflows = data.workflows || [];
+      renderWorkflowList();
+      await refreshWorkflowHistory();
+      if (state.selectedWorkflow) {
+        const exists = state.workflows.some((wf) => wf.name === state.selectedWorkflow);
+        if (exists) await selectWorkflow(state.selectedWorkflow, { silent: true });
+      } else if (state.workflows.length > 0) {
+        await selectWorkflow(state.workflows[0].name, { silent: true });
+      }
+    } catch (error) {
+      toast("bad", "Could not load workflows", error.message);
+    }
+  }
+
+  function renderWorkflowList() {
+    const list = $("#workflowList");
+    list.replaceChildren();
+    const group = (label, items) => {
+      if (items.length === 0) return;
+      const head = document.createElement("h3");
+      head.className = "workflow-group";
+      head.textContent = label;
+      list.append(head);
+      items.forEach((wf) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "workflow-item";
+        if (wf.name === state.selectedWorkflow) button.classList.add("is-active");
+        const strong = document.createElement("strong");
+        strong.textContent = wf.name;
+        const span = document.createElement("span");
+        span.textContent = wf.error || wf.description || `${wf.stepCount} steps`;
+        button.append(strong, span);
+        button.addEventListener("click", () => selectWorkflow(wf.name));
+        list.append(button);
+      });
+    };
+    group("Built-in", state.workflows.filter((wf) => wf.source === "builtin"));
+    group("My workflows", state.workflows.filter((wf) => wf.source === "user"));
+  }
+
+  async function selectWorkflow(name, { silent = false } = {}) {
+    state.selectedWorkflow = name;
+    renderWorkflowList();
+    try {
+      const data = await api(`/api/workflows/${encodeURIComponent(name)}`);
+      state.workflowDetail = data;
+      state.workflowRun = null;
+      renderWorkflowDetail();
+      $("#workflowRunPanel").hidden = true;
+    } catch (error) {
+      if (!silent) toast("bad", "Could not load workflow", error.message);
+    }
+  }
+
+  function renderWorkflowDetail() {
+    const detail = state.workflowDetail;
+    const target = $("#workflowDetail");
+    target.replaceChildren();
+    if (!detail) return;
+    const wf = detail.workflow;
+    const head = document.createElement("header");
+    head.className = "card-head";
+    const info = document.createElement("div");
+    const title = document.createElement("h2");
+    title.textContent = wf.name;
+    const sub = document.createElement("p");
+    sub.textContent = wf.description || (detail.source === "builtin" ? "Built-in workflow" : "Custom workflow");
+    info.append(title, sub);
+    const source = document.createElement("span");
+    source.className = "pill";
+    source.textContent = detail.source === "builtin" ? "Built-in" : "Editable";
+    head.append(info, source);
+    target.append(head);
+
+    const steps = document.createElement("div");
+    steps.className = "workflow-steps";
+    (wf.steps || []).forEach((step, index) => {
+      if (index > 0) {
+        const arrow = document.createElement("span");
+        arrow.className = "workflow-arrow";
+        arrow.textContent = "→";
+        steps.append(arrow);
+      }
+      const chip = document.createElement("span");
+      chip.className = "workflow-step";
+      chip.textContent = `${step.id} (${step.type})`;
+      steps.append(chip);
+    });
+    target.append(steps);
+
+    if ((wf.steps || []).some((step) => step.type === "delete")) {
+      const warning = document.createElement("p");
+      warning.className = "form-error";
+      warning.textContent = "This workflow contains a delete step. It can remove files.";
+      target.append(warning);
+    }
+
+    const form = document.createElement("div");
+    form.className = "workflow-run-form";
+    const inputField = document.createElement("label");
+    inputField.className = "field";
+    const inputLabel = document.createElement("span");
+    inputLabel.className = "field-label";
+    inputLabel.textContent = "Input file";
+    const inputRow = document.createElement("div");
+    inputRow.className = "input-row";
+    const input = document.createElement("input");
+    input.id = "workflowInput";
+    input.type = "text";
+    input.spellcheck = false;
+    input.placeholder = "D:\\Recordings\\master.mov";
+    input.value = state.workflowInput || $("#sourcePath").value || "";
+    const browse = document.createElement("button");
+    browse.className = "btn btn-ghost";
+    browse.type = "button";
+    browse.textContent = "Browse";
+    browse.addEventListener("click", () => openBrowser("workflowInput"));
+    inputRow.append(input, browse);
+    inputField.append(inputLabel, inputRow);
+
+    const outputField = document.createElement("label");
+    outputField.className = "field";
+    const outputLabel = document.createElement("span");
+    outputLabel.className = "field-label";
+    outputLabel.textContent = "Output folder (optional)";
+    const output = document.createElement("input");
+    output.id = "workflowOutput";
+    output.type = "text";
+    output.spellcheck = false;
+    output.placeholder = "Next to the input";
+    output.value = (state.config && state.config.outputDir) || "";
+    outputField.append(outputLabel, output);
+
+    const actions = document.createElement("div");
+    actions.className = "dialog-actions";
+    const edit = document.createElement("button");
+    edit.className = "btn btn-secondary";
+    edit.type = "button";
+    edit.textContent = detail.editable ? "Edit JSON" : "Duplicate to edit";
+    edit.addEventListener("click", () => openWorkflowEditor());
+    const run = document.createElement("button");
+    run.className = "btn btn-primary";
+    run.type = "button";
+    run.textContent = "Run workflow";
+    run.addEventListener("click", runSelectedWorkflow);
+    actions.append(edit, run);
+    form.append(inputField, outputField, actions);
+    target.append(form);
+  }
+
+  async function runSelectedWorkflow() {
+    const detail = state.workflowDetail;
+    if (!detail) return;
+    const input = $("#workflowInput") ? $("#workflowInput").value.trim() : "";
+    if (!input) {
+      toast("warn", "Choose an input file", "A workflow runs one file at a time.");
+      return;
+    }
+    state.workflowInput = input;
+    try {
+      const result = await api(`/api/workflows/${encodeURIComponent(detail.name)}/run`, {
+        method: "POST",
+        body: {
+          input,
+          outputDir: $("#workflowOutput") ? $("#workflowOutput").value.trim() : "",
+        },
+      });
+      toast("ok", "Workflow queued", detail.name);
+      window.setTimeout(async () => {
+        await refreshQueue();
+        const work = state.queue && state.queue.active;
+        if (work && work.workflowRunId) revealWorkflowRun(work.workflowRunId);
+      }, 500);
+      return result;
+    } catch (error) {
+      toast("bad", "Workflow did not start", error.message);
+    }
+  }
+
+  async function refreshWorkflowHistory() {
+    try {
+      const data = await api("/api/workflow-runs");
+      state.workflowHistory = data.runs || [];
+      renderWorkflowHistory();
+    } catch (error) {
+      console.warn("refreshWorkflowHistory", error);
+    }
+  }
+
+  function renderWorkflowHistory() {
+    const target = $("#workflowHistory");
+    target.replaceChildren();
+    state.workflowHistory.slice(0, 20).forEach((run) => {
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "workflow-history-row";
+      const main = document.createElement("span");
+      const strong = document.createElement("strong");
+      strong.textContent = `${run.workflow} · ${workStatusLabel(run.status)}`;
+      const meta = document.createElement("span");
+      meta.className = "muted";
+      meta.textContent = `${fmtRelative(run.startedAt)}${run.score ? ` · score ${run.score.toFixed(1)}` : ""}${run.error ? ` · ${run.error}` : ""}`;
+      main.append(strong, meta);
+      row.append(main);
+      row.addEventListener("click", () => revealWorkflowRun(run.id));
+      target.append(row);
+    });
+    $("#workflowHistoryEmpty").hidden = state.workflowHistory.length > 0;
+  }
+
+  async function revealWorkflowRun(id) {
+    try {
+      const run = await api(`/api/workflow-runs/${encodeURIComponent(id)}`);
+      state.workflowRun = run;
+      switchView("workflows");
+      renderWorkflowRun(run);
+    } catch (error) {
+      toast("bad", "Could not load workflow run", error.message);
+    }
+  }
+
+  function renderWorkflowRun(run) {
+    if (!run) return;
+    const panel = $("#workflowRunPanel");
+    panel.hidden = false;
+    $("#workflowRunStatus").textContent = workStatusLabel(run.status);
+    $("#workflowRunStatus").dataset.tone = workStatusTone(run.status);
+    $("#workflowRunMeta").textContent = `${run.workflow} · ${fmtRelative(run.startedAt)}${run.error ? ` · ${run.error}` : ""}`;
+    const target = $("#workflowRunBody");
+    target.replaceChildren();
+
+    const progress = document.createElement("progress");
+    progress.className = "tiny";
+    progress.max = 100;
+    progress.value = Math.min(100, Number(run.progress) || (run.status === "done" ? 100 : 0));
+    progress.setAttribute("aria-label", "Workflow progress");
+    target.append(progress);
+
+    const steps = document.createElement("ol");
+    steps.className = "workflow-run-steps";
+    (run.steps || []).forEach((step) => {
+      const row = document.createElement("li");
+      row.dataset.status = step.status;
+      const icon = document.createElement("span");
+      icon.className = "step-icon";
+      icon.append(svgIcon(step.status === "done" ? "check" : step.status === "failed" ? "alert" : step.status === "running" ? "clock" : "film"));
+      const main = document.createElement("span");
+      const strong = document.createElement("strong");
+      strong.textContent = `${step.id} (${step.type})`;
+      const meta = document.createElement("span");
+      meta.className = "muted";
+      meta.textContent = `${step.status}${step.output ? ` · ${step.output}` : ""}${step.score ? ` · ${step.score.toFixed(1)}` : ""}${step.error ? ` · ${step.error}` : ""}`;
+      main.append(strong, meta);
+      row.append(icon, main);
+      steps.append(row);
+    });
+    target.append(steps);
+
+    const actions = document.createElement("div");
+    actions.className = "dialog-actions";
+    if (run.status === "running") {
+      const cancel = document.createElement("button");
+      cancel.className = "btn btn-ghost";
+      cancel.type = "button";
+      cancel.textContent = "Cancel";
+      cancel.addEventListener("click", () => queueAction(`/api/workflow-runs/${encodeURIComponent(run.id)}/cancel`, { method: "POST", body: {} }));
+      actions.append(cancel);
+    }
+    const report = document.createElement("a");
+    report.className = "btn btn-secondary";
+    report.href = `/api/workflow-runs/${encodeURIComponent(run.id)}/report`;
+    report.textContent = "Download report";
+    actions.append(report);
+    target.append(actions);
+  }
+
+  function openWorkflowEditor() {
+    const detail = state.workflowDetail;
+    if (!detail) return;
+    state.workflowEditTarget = detail;
+    $("#workflowEditorName").value = detail.editable ? detail.name : `${detail.name}-copy`;
+    $("#workflowEditorText").value = detail.json || "";
+    $("#workflowEditorError").hidden = true;
+    $("#workflowEditorNote").textContent = detail.editable ? "Saving replaces the file." : "Saving creates a new editable workflow.";
+    $("#workflowSaveBtn").disabled = false;
+    $("#workflowDialog").showModal();
+  }
+
+  async function saveWorkflowFromEditor(close) {
+    const name = $("#workflowEditorName").value.trim();
+    const text = $("#workflowEditorText").value;
+    const errorNode = $("#workflowEditorError");
+    errorNode.hidden = true;
+    try {
+      const doc = JSON.parse(text);
+      doc.name = name;
+      await api(`/api/workflows/${encodeURIComponent(name)}`, { method: "PUT", body: { json: JSON.stringify(doc, null, 2) } });
+      if (close) {
+        $("#workflowDialog").close();
+        state.selectedWorkflow = name;
+        await refreshWorkflows();
+        toast("ok", "Workflow saved", name);
+      } else {
+        toast("ok", "Workflow is valid", name);
+      }
+    } catch (error) {
+      errorNode.hidden = false;
+      errorNode.textContent = error.message;
+    }
+  }
+
+  function bindWorkflows() {
+    $$("[data-workflow-close]").forEach((button) => button.addEventListener("click", () => $("#workflowDialog").close()));
+    $("#workflowValidateBtn").addEventListener("click", () => saveWorkflowFromEditor(false));
+    $("#workflowSaveBtn").addEventListener("click", () => saveWorkflowFromEditor(true));
+    $("#workflowDialog").addEventListener("click", (event) => {
+      if (event.target === $("#workflowDialog")) $("#workflowDialog").close();
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Tools
+  // -------------------------------------------------------------------------
+  async function refreshTools(force = false) {
+    const list = $("#toolsList");
+    $("#toolsEmpty").hidden = false;
+    $("#toolsEmpty").textContent = "Checking the toolchain…";
+    try {
+      const data = await api(`/api/tools${force ? "?refresh=1" : ""}`);
+      state.tools = data.tools || [];
+      renderTools();
+    } catch (error) {
+      $("#toolsEmpty").textContent = error.message;
+    }
+  }
+
+  function renderTools() {
+    const target = $("#toolsList");
+    target.replaceChildren();
+    state.tools.forEach((tool) => {
+      const card = document.createElement("div");
+      card.className = "tool-row";
+      card.dataset.available = String(tool.available);
+      const dot = document.createElement("span");
+      dot.className = "status-dot";
+      dot.dataset.state = tool.available ? "ok" : "bad";
+      const main = document.createElement("div");
+      main.className = "tool-row-main";
+      const title = document.createElement("strong");
+      title.textContent = tool.name;
+      const meta = document.createElement("span");
+      meta.className = "muted";
+      meta.textContent = tool.available
+        ? `${tool.version || "installed"}${tool.path ? ` · ${tool.path}` : ""}`
+        : tool.hint || "not installed";
+      main.append(title, meta);
+      if (tool.capabilities && tool.capabilities.length > 0) {
+        const caps = document.createElement("div");
+        caps.className = "tool-caps";
+        tool.capabilities.slice(0, 8).forEach((cap) => {
+          const chip = document.createElement("span");
+          chip.className = "pill";
+          chip.textContent = cap;
+          caps.append(chip);
+        });
+        main.append(caps);
+      }
+      card.append(dot, main);
+      target.append(card);
+    });
+    $("#toolsEmpty").hidden = state.tools.length > 0;
+    if (state.tools.length === 0) $("#toolsEmpty").textContent = "No tools detected.";
+  }
+
+  function bindTools() {
+    $("#toolsRefresh").addEventListener("click", () => refreshTools(true));
+  }
+
+  // -------------------------------------------------------------------------
   // Init
   // -------------------------------------------------------------------------
   async function init() {
@@ -2283,6 +2971,12 @@
     bindConfirm();
     bindBrowser();
     bindDoctor();
+    bindWorkflows();
+    bindTools();
+    $("#queuePauseBtn").addEventListener("click", () => {
+      const paused = Boolean(state.queue && state.queue.paused);
+      queueAction("/api/queue/pause", { method: "POST", body: { paused: !paused } });
+    });
     renderRecentFolders();
 
     try {
@@ -2304,6 +2998,7 @@
       updateStartState();
 
       await refreshRuns();
+      await refreshQueue();
       await refreshWatch({ silent: true });
       connectEvents();
     } catch (error) {

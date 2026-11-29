@@ -1737,3 +1737,101 @@ dialog[open] { animation: dialogIn .2s var(--ease); }
     --progress-bar-indeterminate-animation-duration: 10s;
   }
 }
+
+/* -------------------------------------------------------------------------
+   v0.6 studio: queue, workflows, tools, run evidence
+   ------------------------------------------------------------------------- */
+.banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 14px; margin-bottom: 14px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--line));
+  background: color-mix(in srgb, var(--warn) 10%, var(--card));
+  color: var(--text);
+}
+.banner .btn { flex: 0 0 auto; }
+.queue-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; }
+.queue-list { display: flex; flex-direction: column; gap: 8px; padding: 4px 0; }
+.queue-row {
+  display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center;
+  gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--panel-solid);
+}
+.queue-position { color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; }
+.queue-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.queue-row-main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-row-main .muted { font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.queue-active-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0 6px; }
+.queue-active-head strong { font-size: 1.05rem; }
+.status-chip {
+  display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px;
+  font-size: 0.72rem; font-weight: 650; letter-spacing: 0.02em; border: 1px solid var(--line);
+  color: var(--muted); background: var(--panel-solid);
+}
+.status-chip[data-tone="ok"] { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
+.status-chip[data-tone="bad"] { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+.status-chip[data-tone="warn"] { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+.status-chip[data-tone="info"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.queue-active-card #queueActive progress { width: 100%; margin: 6px 0 12px; }
+.workflow-grid { display: grid; grid-template-columns: minmax(210px, 280px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.workflow-list-card { position: sticky; top: 16px; }
+.workflow-list { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; max-height: 70vh; overflow: auto; }
+.workflow-group { margin: 10px 0 2px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.workflow-item {
+  display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 9px 11px;
+  border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--text);
+  cursor: pointer; min-height: 44px;
+}
+.workflow-item:hover { background: var(--panel-solid); }
+.workflow-item.is-active { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: var(--panel-solid); }
+.workflow-item span { color: var(--muted); font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workflow-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.workflow-detail .card-head { padding-bottom: 8px; }
+.workflow-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 14px; }
+.workflow-step {
+  padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--panel-solid); font-size: 0.78rem; font-family: var(--font-mono);
+}
+.workflow-arrow { color: var(--muted); }
+.workflow-run-form { display: grid; gap: 12px; margin-top: 8px; }
+.input-row { display: flex; gap: 8px; }
+.input-row input { flex: 1 1 auto; min-width: 0; }
+.workflow-run-steps { display: flex; flex-direction: column; gap: 6px; padding: 0; margin: 12px 0; list-style: none; }
+.workflow-run-steps li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; }
+.workflow-run-steps li[data-status="running"] { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.workflow-run-steps li[data-status="failed"] { border-color: color-mix(in srgb, var(--bad) 55%, var(--line)); }
+.step-icon { display: inline-flex; color: var(--muted); }
+.workflow-run-steps main, .workflow-run-steps li > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.workflow-history { display: flex; flex-direction: column; gap: 6px; }
+.workflow-history-row {
+  display: flex; justify-content: space-between; gap: 10px; text-align: left; padding: 9px 11px;
+  border: 1px solid var(--line); border-radius: 9px; background: var(--panel-solid); color: var(--text); cursor: pointer;
+  min-height: 44px;
+}
+.workflow-history-row span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tools-list { display: flex; flex-direction: column; gap: 8px; }
+.tool-row { display: flex; gap: 12px; align-items: flex-start; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-solid); }
+.tool-row-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tool-row-main .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-caps { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.tool-caps .pill { font-size: 0.7rem; }
+.workflow-editor { min-height: 320px; font-family: var(--font-mono); font-size: 0.82rem; line-height: 1.45; resize: vertical; }
+.form-error { color: var(--bad); font-size: 0.84rem; }
+.job-details { grid-column: 1 / -1; border-top: 1px dashed var(--line); padding-top: 6px; }
+.job-details summary { cursor: pointer; color: var(--muted); font-size: 0.78rem; min-height: 28px; }
+.job-details-body { display: flex; flex-direction: column; gap: 5px; padding: 8px 0 4px; }
+.job-detail-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; font-size: 0.8rem; }
+.job-detail-label { color: var(--muted); min-width: 110px; }
+.job-detail-value { font-family: var(--font-mono); word-break: break-all; }
+.job-warnings { margin: 2px 0 0 18px; color: var(--warn); font-size: 0.8rem; }
+@media (max-width: 1000px) {
+  .queue-grid, .workflow-grid { grid-template-columns: 1fr; }
+  .workflow-list-card { position: static; }
+  .workflow-list { max-height: none; }
+}
+@media (max-width: 700px) {
+  .banner { flex-direction: column; align-items: flex-start; }
+  .queue-row { grid-template-columns: 22px minmax(0, 1fr); }
+  .queue-row .queue-actions { grid-column: 1 / -1; justify-content: flex-start; }
+  .workflow-editor { min-height: 50vh; }
+}

@@ -132,6 +132,25 @@ func TestCapabilitiesIncludesAV1(t *testing.T) {
 	}
 }
 
+func TestDashboardHasStudioViews(t *testing.T) {
+	server, _ := testServer(t)
+	rec := request(t, server.Handler(), http.MethodGet, "/", nil, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("index: %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`data-view="queue"`, `data-view-panel="queue"`, `id="queueList"`, `id="queuePauseBtn"`,
+		`data-view="workflows"`, `data-view-panel="workflows"`, `id="workflowList"`,
+		`id="workflowDialog"`, `id="workflowEditorText"`, `data-view="tools"`,
+		`data-view-panel="tools"`, `id="toolsList"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %s", want)
+		}
+	}
+}
+
 func TestStaticIndex(t *testing.T) {
 	server, _ := testServer(t)
 	rec := request(t, server.Handler(), http.MethodGet, "/", nil, "")

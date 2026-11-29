@@ -82,6 +82,15 @@
       <symbol id="i-eye" viewBox="0 0 24 24">
         <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>
       </symbol>
+      <symbol id="i-queue" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="4" rx="1.5"/><rect x="5" y="10" width="14" height="4" rx="1.5"/><rect x="7" y="16" width="10" height="4" rx="1.5"/>
+      </symbol>
+      <symbol id="i-flow" viewBox="0 0 24 24">
+        <circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M9 6h4a5 5 0 0 1 5 5v4"/><path d="m15 12 3 3 3-3"/>
+      </symbol>
+      <symbol id="i-tools" viewBox="0 0 24 24">
+        <path d="M14.7 6.3a4 4 0 0 0-5 5L4 17l3 3 5.7-5.7a4 4 0 0 0 5-5l-2.4 2.4-3-3 2.4-2.4Z"/>
+      </symbol>
     </defs>
   </svg>
 
@@ -101,6 +110,19 @@
         <button class="nav-item is-active" data-view="convert" aria-current="page" aria-label="Convert" title="Convert">
           <svg class="icon" aria-hidden="true"><use href="#i-bolt"></use></svg>
           <span>Convert</span>
+        </button>
+        <button class="nav-item" data-view="queue" aria-label="Queue" title="Queue">
+          <svg class="icon" aria-hidden="true"><use href="#i-queue"></use></svg>
+          <span>Queue</span>
+          <span class="nav-badge" id="navQueueCount" aria-hidden="true" hidden>0</span>
+        </button>
+        <button class="nav-item" data-view="workflows" aria-label="Workflows" title="Workflows">
+          <svg class="icon" aria-hidden="true"><use href="#i-flow"></use></svg>
+          <span>Workflows</span>
+        </button>
+        <button class="nav-item" data-view="tools" aria-label="Tools" title="Tools">
+          <svg class="icon" aria-hidden="true"><use href="#i-tools"></use></svg>
+          <span>Tools</span>
         </button>
         <button class="nav-item" data-view="watch" aria-label="Watch" title="Watch">
           <svg class="icon" aria-hidden="true"><use href="#i-eye"></use></svg>
@@ -142,7 +164,7 @@
           <p id="viewSubtitle">Stream-copy or re-encode a folder, then watch it happen live.</p>
         </div>
         <div class="topbar-actions">
-          <span class="live-pill" id="livePill" data-state="connecting">
+          <span class="live-pill" id="livePill" data-state="connecting" aria-live="polite">
             <span class="live-dot" aria-hidden="true"></span>
             <span id="liveText">Connecting</span>
           </span>
@@ -164,6 +186,7 @@
             <button class="chip" type="button" data-recipe="ts-seeking-fix">TS seeking fix</button>
             <button class="chip" type="button" data-recipe="encode-mp4">Re-encode</button>
             <button class="chip" type="button" data-recipe="encode-hevc">HEVC</button>
+            <button class="chip" type="button" data-recipe="encode-av1">AV1</button>
             <button class="chip" type="button" data-recipe="rename-ts">MP4 → TS</button>
           </div>
 
@@ -429,7 +452,7 @@
                           <input id="trimEnd" type="text" placeholder="end of file">
                         </div>
                       </div>
-                      <p class="hint">Trim uses input seeking; stream copy starts at the nearest keyframe.</p>
+                      <p class="hint">Trim seeks on the output; stream copy starts at the nearest keyframe, Encode mode is frame-accurate.</p>
                       <div class="field">
                         <label for="extensions">Source extensions</label>
                         <input id="extensions" type="text" spellcheck="false" placeholder="ts, mkv, mov">
@@ -489,6 +512,105 @@
               </section>
             </div>
           </div>
+        </section>
+
+        <!-- ============================= QUEUE ============================ -->
+        <section class="view" data-view-panel="queue" hidden>
+          <div class="banner" id="queueBanner" hidden></div>
+
+          <section class="card queue-active-card" id="queueActiveCard" hidden>
+            <header class="card-head">
+              <div>
+                <h2>Active work</h2>
+                <p>One batch or workflow runs at a time.</p>
+              </div>
+              <span class="pill" id="queueActiveKind">Batch</span>
+            </header>
+            <div id="queueActive"></div>
+          </section>
+
+          <div class="queue-grid">
+            <section class="card">
+              <header class="card-head">
+                <div>
+                  <h2>Up next</h2>
+                  <p>Queued work survives a restart.</p>
+                </div>
+                <button class="btn btn-secondary" id="queuePauseBtn" type="button">Pause queue</button>
+              </header>
+              <div id="queueList" class="queue-list"></div>
+              <div class="empty-mini" id="queueEmpty">Queue is empty. Start a batch or a workflow and it will wait here.</div>
+            </section>
+
+            <section class="card">
+              <header class="card-head">
+                <div>
+                  <h2>Finished</h2>
+                  <p>Recent work and one-click retry.</p>
+                </div>
+              </header>
+              <div id="queueHistory" class="queue-list"></div>
+              <div class="empty-mini" id="queueHistoryEmpty">Nothing finished yet.</div>
+            </section>
+          </div>
+        </section>
+
+        <!-- =========================== WORKFLOWS =========================== -->
+        <section class="view" data-view-panel="workflows" hidden>
+          <div class="workflow-grid">
+            <section class="card workflow-list-card">
+              <header class="card-head">
+                <div>
+                  <h2>Workflows</h2>
+                  <p>Built-ins and your own JSON recipes.</p>
+                </div>
+              </header>
+              <div id="workflowList" class="workflow-list"></div>
+            </section>
+
+            <div class="workflow-main">
+              <section class="card">
+                <div id="workflowDetail" class="workflow-detail"></div>
+              </section>
+
+              <section class="card" id="workflowRunPanel" hidden>
+                <header class="card-head">
+                  <div>
+                    <h2>Live run</h2>
+                    <p id="workflowRunMeta">Waiting for a workflow.</p>
+                  </div>
+                  <span class="pill" id="workflowRunStatus">—</span>
+                </header>
+                <div id="workflowRunBody"></div>
+              </section>
+
+              <section class="card">
+                <header class="card-head">
+                  <div>
+                    <h2>Workflow history</h2>
+                    <p>Persisted runs and reports.</p>
+                  </div>
+                </header>
+                <div id="workflowHistory" class="workflow-history"></div>
+                <div class="empty-mini" id="workflowHistoryEmpty">No workflow runs yet.</div>
+              </section>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============================= TOOLS ============================ -->
+        <section class="view" data-view-panel="tools" hidden>
+          <section class="card">
+            <header class="card-head">
+              <div>
+                <h2>Toolchain</h2>
+                <p>Detected companions and what they unlock.</p>
+              </div>
+              <button class="btn btn-secondary" id="toolsRefresh" type="button">Refresh</button>
+            </header>
+            <div id="toolsList" class="tools-list"></div>
+            <div class="empty-mini" id="toolsEmpty">Checking the toolchain…</div>
+          </section>
         </section>
 
         <!-- ============================= WATCH ============================ -->
@@ -591,7 +713,7 @@
                     </button>
                     <button class="btn btn-danger" id="cancelRun" type="button" hidden>
                       <svg class="icon" aria-hidden="true"><use href="#i-stop"></use></svg>
-                      Cancel
+                      <span id="cancelLabel">Cancel batch</span>
                     </button>
                     <button class="btn btn-ghost" id="revealRun" type="button" title="Open the output folder">
                       <svg class="icon" aria-hidden="true"><use href="#i-folder-open"></use></svg>
@@ -736,6 +858,35 @@
       <div class="dialog-actions">
         <button class="btn btn-ghost" type="button" data-close>Cancel</button>
         <button class="btn btn-primary" id="browserUse" type="button">Use this folder</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="workflowDialog" aria-labelledby="workflowDialogTitle">
+    <div class="dialog-head">
+      <div>
+        <h2 id="workflowDialogTitle">Edit workflow</h2>
+        <p class="muted" id="workflowDialogSub">Validated JSON; unknown fields are rejected.</p>
+      </div>
+      <button class="icon-btn" type="button" data-workflow-close aria-label="Close workflow editor">
+        <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+      </button>
+    </div>
+    <label class="field">
+      <span class="field-label">Name</span>
+      <input id="workflowEditorName" type="text" spellcheck="false" autocomplete="off" placeholder="my-workflow">
+    </label>
+    <label class="field">
+      <span class="field-label">JSON</span>
+      <textarea id="workflowEditorText" class="workflow-editor" spellcheck="false" aria-label="Workflow JSON"></textarea>
+    </label>
+    <p class="form-error" id="workflowEditorError" role="alert" hidden></p>
+    <div class="dialog-foot">
+      <span class="muted" id="workflowEditorNote"></span>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" type="button" data-workflow-close>Cancel</button>
+        <button class="btn btn-secondary" id="workflowValidateBtn" type="button">Validate</button>
+        <button class="btn btn-primary" id="workflowSaveBtn" type="button">Save</button>
       </div>
     </div>
   </dialog>
