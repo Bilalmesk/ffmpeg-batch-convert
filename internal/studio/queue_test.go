@@ -18,6 +18,7 @@ type fakeBatchRunner struct {
 	done     chan struct{}
 	started  int
 	eventCh  chan engine.Event
+	restored []*engine.RunSnapshot
 }
 
 func newFakeBatchRunner() *fakeBatchRunner {
@@ -41,7 +42,10 @@ func (f *fakeBatchRunner) Active() *engine.RunSummary                  { return 
 func (f *fakeBatchRunner) Report(string, string) ([]byte, string, error) {
 	return nil, "", nil
 }
-func (f *fakeBatchRunner) Restore([]*engine.RunSnapshot) error { return nil }
+func (f *fakeBatchRunner) Restore(runs []*engine.RunSnapshot) error {
+	f.restored = append(f.restored, runs...)
+	return nil
+}
 func (f *fakeBatchRunner) Subscribe() (int, <-chan engine.Event, *engine.RunSnapshot) {
 	if f.eventCh == nil {
 		return 0, nil, nil
