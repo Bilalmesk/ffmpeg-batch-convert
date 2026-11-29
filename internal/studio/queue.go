@@ -308,6 +308,9 @@ func (s *Studio) CancelActive() error {
 	return nil
 }
 
+// ActiveRun returns the running batch summary, if any.
+func (s *Studio) ActiveRun() *engine.RunSummary { return s.batches.Active() }
+
 // Runs returns batch summaries newest-first.
 func (s *Studio) Runs() []engine.RunSummary { return s.batches.List() }
 

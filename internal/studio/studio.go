@@ -251,7 +251,7 @@ func (s *Studio) workView(item state.WorkItem, position int) WorkView {
 		s.mu.Unlock()
 		if run != nil {
 			summary := run.Summary()
-			view.Workflow = &summary
+			view.WorkflowRun = &summary
 		}
 	}
 	return view

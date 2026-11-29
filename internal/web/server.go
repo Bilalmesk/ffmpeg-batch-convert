@@ -18,6 +18,7 @@ import (
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/config"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/ffmpeg"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/studio"
+	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/toolchain"
 )
 
 //go:embed assets/*
@@ -47,6 +48,9 @@ type Server struct {
 	healthMu   sync.Mutex
 	health     ffmpeg.Health
 	healthAt   time.Time
+	toolsMu    sync.Mutex
+	toolsAt    time.Time
+	tools      toolchain.Registry
 	version    string
 	commit     string
 	startedAt  time.Time
@@ -205,6 +209,17 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /api/queue/{id}/promote", s.handleQueuePromote)
 	mux.HandleFunc("POST /api/state/save", s.handleStateSave)
 	mux.HandleFunc("POST /api/work/{id}/retry", s.handleWorkRetry)
+	mux.HandleFunc("GET /api/workflows", s.handleWorkflowList)
+	mux.HandleFunc("GET /api/workflows/{name}", s.handleWorkflowGet)
+	mux.HandleFunc("PUT /api/workflows/{name}", s.handleWorkflowPut)
+	mux.HandleFunc("DELETE /api/workflows/{name}", s.handleWorkflowDelete)
+	mux.HandleFunc("POST /api/workflows/{name}/run", s.handleWorkflowRun)
+	mux.HandleFunc("GET /api/workflow-runs", s.handleWorkflowRuns)
+	mux.HandleFunc("GET /api/workflow-runs/{id}", s.handleWorkflowRunGet)
+	mux.HandleFunc("GET /api/workflow-runs/{id}/report", s.handleWorkflowReport)
+	mux.HandleFunc("POST /api/workflow-runs/{id}/cancel", s.handleWorkflowCancel)
+	mux.HandleFunc("GET /api/tools", s.handleTools)
+	mux.HandleFunc("POST /api/preview", s.handlePreview)
 	mux.HandleFunc("GET /api/runs", s.handleListRuns)
 	mux.HandleFunc("POST /api/runs", s.handleStartRun)
 	mux.HandleFunc("GET /api/runs/{id}", s.handleGetRun)

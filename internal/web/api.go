@@ -415,13 +415,18 @@ func (s *Server) handleBrowse(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "cannot read folder: %v", err)
 		return
 	}
+	includeFiles := r.URL.Query().Get("files") == "1"
 	dirs := make([]dirEntry, 0, len(entries))
+	var files []dirEntry
 	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
 		name := entry.Name()
 		if name == "$RECYCLE.BIN" || name == "System Volume Information" {
+			continue
+		}
+		if !entry.IsDir() {
+			if includeFiles {
+				files = append(files, dirEntry{Name: name, Path: filepath.Join(current, name), IsDir: false})
+			}
 			continue
 		}
 		dirs = append(dirs, dirEntry{Name: name, Path: filepath.Join(current, name), IsDir: true})
@@ -429,6 +434,10 @@ func (s *Server) handleBrowse(w http.ResponseWriter, r *http.Request) {
 	sort.SliceStable(dirs, func(i, j int) bool {
 		return strings.ToLower(dirs[i].Name) < strings.ToLower(dirs[j].Name)
 	})
+	sort.SliceStable(files, func(i, j int) bool {
+		return strings.ToLower(files[i].Name) < strings.ToLower(files[j].Name)
+	})
+	dirs = append(dirs, files...)
 
 	parent := filepath.Dir(current)
 	if parent == current {

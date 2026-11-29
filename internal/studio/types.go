@@ -8,9 +8,9 @@ import (
 // WorkView is a work item plus the live run/workflow summary.
 type WorkView struct {
 	state.WorkItem
-	Run      *engine.RunSummary        `json:"run,omitempty"`
-	Workflow *state.WorkflowRunSummary `json:"workflow,omitempty"`
-	Position int                       `json:"position,omitempty"`
+	Run         *engine.RunSummary        `json:"run,omitempty"`
+	WorkflowRun *state.WorkflowRunSummary `json:"workflowRun,omitempty"`
+	Position    int                       `json:"position,omitempty"`
 }
 
 // QueueSnapshot is the dashboard queue view.
