@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/fsutil"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/units"
 )
 
@@ -411,19 +412,8 @@ func Save(path string, cfg Config) error {
 		return err
 	}
 	data = append(data, '\n')
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+	if err := fsutil.WriteFile(path, data, 0o644); err != nil {
 		return fmt.Errorf("write config: %w", err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		// Windows cannot rename over an existing file.
-		if removeErr := os.Remove(path); removeErr == nil {
-			if retry := os.Rename(tmp, path); retry == nil {
-				return nil
-			}
-		}
-		_ = os.Remove(tmp)
-		return fmt.Errorf("replace config: %w", err)
 	}
 	return nil
 }

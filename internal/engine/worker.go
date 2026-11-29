@@ -12,6 +12,7 @@ import (
 
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/config"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/ffmpeg"
+	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/fsutil"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/hashutil"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/mediainfo"
 )
@@ -445,20 +446,7 @@ func (m *Manager) markCanceled(run *Run, job *Job) {
 }
 
 func replaceFile(src, dst string) error {
-	firstErr := os.Rename(src, dst)
-	if firstErr == nil {
-		return nil
-	}
-	// Windows cannot rename over an existing file.
-	if fileExists(dst) {
-		if err := os.Remove(dst); err != nil {
-			return err
-		}
-		if err := os.Rename(src, dst); err == nil {
-			return nil
-		}
-	}
-	return fmt.Errorf("could not move %s to %s: %w", filepath.Base(src), filepath.Base(dst), firstErr)
+	return fsutil.Replace(src, dst)
 }
 
 // moveFile renames across folders, falling back to copy+delete across volumes.
@@ -466,10 +454,11 @@ func moveFile(src, dst string, overwrite bool) error {
 	if !overwrite && fileExists(dst) {
 		return fmt.Errorf("%s already exists", filepath.Base(dst))
 	}
-	if overwrite {
-		_ = os.Remove(dst)
-	}
-	if err := os.Rename(src, dst); err == nil {
+	if overwrite && fileExists(dst) {
+		if err := fsutil.Replace(src, dst); err == nil {
+			return nil
+		}
+	} else if err := os.Rename(src, dst); err == nil {
 		return nil
 	}
 

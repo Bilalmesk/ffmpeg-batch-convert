@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/fsutil"
 )
 
 // Schema is the current workflow document version.
@@ -162,16 +164,5 @@ func (w Workflow) Save(path string) error {
 	if err != nil {
 		return err
 	}
-	temp := path + ".tmp"
-	if err := os.WriteFile(temp, data, 0o644); err != nil {
-		return err
-	}
-	if err := os.Rename(temp, path); err != nil {
-		_ = os.Remove(path)
-		if retry := os.Rename(temp, path); retry != nil {
-			_ = os.Remove(temp)
-			return retry
-		}
-	}
-	return nil
+	return fsutil.WriteFile(path, data, 0o644)
 }
