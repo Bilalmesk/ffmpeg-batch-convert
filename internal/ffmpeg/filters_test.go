@@ -24,6 +24,18 @@ func TestTonemapAndPadFilter(t *testing.T) {
 	}
 }
 
+func TestAnalysisFilterTonemapsHDR(t *testing.T) {
+	cfg := config.Default()
+	cfg.Mode = config.ModeEncode
+	cfg.VideoCodec = "h264"
+	cfg.HDRMode = "tonemap"
+	src := &mediainfo.Info{HDR: true, Video: &mediainfo.Stream{Width: 1920, Height: 1080, BitDepth: 10}}
+	got := AnalysisFilter(cfg, src)
+	if !strings.Contains(got, "tonemap=tonemap=hable") || !strings.Contains(got, "zscale=t=linear") {
+		t.Fatalf("%q", got)
+	}
+}
+
 func TestPreserveTenBit(t *testing.T) {
 	cfg := config.Default()
 	cfg.Mode = config.ModeEncode

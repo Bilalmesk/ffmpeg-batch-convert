@@ -2,6 +2,7 @@ package ffmpeg
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/config"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/mediainfo"
@@ -38,6 +39,12 @@ func ResolveVideoPolicy(cfg config.Config, source *mediainfo.Info) VideoPolicy {
 		}
 	}
 	return policy
+}
+
+// AnalysisFilter is the software filter chain that normalises a reference for
+// quality measurement (tonemap + even padding). It never uploads to a device.
+func AnalysisFilter(cfg config.Config, source *mediainfo.Info) string {
+	return strings.Join(videoFilters(cfg, source, ResolveVideoPolicy(cfg, source), EncoderSoftware), ",")
 }
 
 func videoFilters(cfg config.Config, source *mediainfo.Info, policy VideoPolicy, family EncoderFamily) []string {

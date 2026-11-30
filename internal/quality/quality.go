@@ -33,15 +33,16 @@ var ErrUnsupported = errors.New("the installed FFmpeg does not provide this qual
 
 // Request describes one quality comparison.
 type Request struct {
-	Reference   string
-	Candidate   string
-	Metric      Metric
-	RefWidth    int
-	RefHeight   int
-	DurationMs  int64
-	Threads     int
-	FFmpeg      string
-	ExtraFilter string
+	Reference       string
+	Candidate       string
+	Metric          Metric
+	RefWidth        int
+	RefHeight       int
+	DurationMs      int64
+	Threads         int
+	FFmpeg          string
+	ExtraFilter     string
+	ReferenceFilter string
 }
 
 // Result is a single measurement.
@@ -164,7 +165,11 @@ func buildFilter(req Request) (filter, logLevel, logName string) {
 	if req.RefWidth > 0 && req.RefHeight > 0 {
 		chain.WriteString(fmt.Sprintf(",scale=%d:%d:flags=bicubic", req.RefWidth, req.RefHeight))
 	}
-	chain.WriteString("[dist];[1:v]setpts=PTS-STARTPTS[ref];[dist][ref]")
+	chain.WriteString("[dist];[1:v]setpts=PTS-STARTPTS")
+	if req.ReferenceFilter != "" {
+		chain.WriteString("," + req.ReferenceFilter)
+	}
+	chain.WriteString("[ref];[dist][ref]")
 
 	switch req.Metric {
 	case MetricSSIM:

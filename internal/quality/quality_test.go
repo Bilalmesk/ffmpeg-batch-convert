@@ -7,6 +7,13 @@ import (
 	"testing"
 )
 
+func TestReferenceFilterIsApplied(t *testing.T) {
+	filter, _, _ := buildFilter(Request{ReferenceFilter: "zscale=t=linear"})
+	if !strings.Contains(filter, "[1:v]setpts=PTS-STARTPTS,zscale=t=linear[ref]") {
+		t.Fatalf("%s", filter)
+	}
+}
+
 func TestParseVMAF(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "vmaf.json")
 	body := `{
