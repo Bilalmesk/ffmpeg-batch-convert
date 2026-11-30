@@ -444,6 +444,47 @@
                       </div>
                       <div class="grid-2">
                         <div class="field">
+                          <label for="encoder">Encoder</label>
+                          <select id="encoder">
+                            <option value="auto">Auto (hardware first)</option>
+                            <option value="software">Software only</option>
+                            <option value="nvenc">NVIDIA NVENC</option>
+                            <option value="qsv">Intel Quick Sync</option>
+                            <option value="amf">AMD AMF</option>
+                            <option value="vaapi">Linux VAAPI</option>
+                            <option value="videotoolbox">Apple VideoToolbox</option>
+                          </select>
+                          <p class="hint" id="encoderHint">Detect hardware in Tools or Doctor.</p>
+                        </div>
+                        <div class="field">
+                          <label for="bitDepth">Bit depth</label>
+                          <select id="bitDepth">
+                            <option value="auto">Auto</option>
+                            <option value="8">8-bit</option>
+                            <option value="10">10-bit</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div class="grid-2">
+                        <div class="field">
+                          <label for="hdrMode">HDR handling</label>
+                          <select id="hdrMode">
+                            <option value="auto">Auto (preserve when safe)</option>
+                            <option value="preserve">Preserve HDR</option>
+                            <option value="tonemap">Tonemap to SDR</option>
+                          </select>
+                        </div>
+                        <div class="field">
+                          <label for="toneMap">Tonemap operator</label>
+                          <select id="toneMap">
+                            <option value="hable">Hable</option>
+                            <option value="mobius">Mobius</option>
+                            <option value="reinhard">Reinhard</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div class="grid-2">
+                        <div class="field">
                           <label for="trimStart">Trim start</label>
                           <input id="trimStart" type="text" placeholder="00:00:00">
                         </div>
@@ -457,7 +498,16 @@
                         <label for="extensions">Source extensions</label>
                         <input id="extensions" type="text" spellcheck="false" placeholder="ts, mkv, mov">
                       </div>
+                      <div class="field">
+                        <label for="audioChannels">Audio channels</label>
+                        <select id="audioChannels">
+                          <option value="auto">Keep source</option>
+                          <option value="stereo">Stereo mixdown</option>
+                          <option value="mono">Mono mixdown</option>
+                        </select>
+                      </div>
                       <div class="checks">
+                        <label class="check"><input type="checkbox" id="evenDimensions"> Pad odd dimensions to even</label>
                         <label class="check"><input type="checkbox" id="faststart"> MP4 faststart index</label>
                         <label class="check"><input type="checkbox" id="genpts"> Regenerate timestamps</label>
                         <label class="check"><input type="checkbox" id="verifyOutput"> Verify outputs before saving</label>

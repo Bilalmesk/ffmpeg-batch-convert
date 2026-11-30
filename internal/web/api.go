@@ -14,7 +14,6 @@ import (
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/config"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/doctor"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/engine"
-	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/ffmpeg"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/state"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/studio"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/watch"
@@ -25,9 +24,9 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	health := s.currentHealth()
 	queue := s.studio.Queue()
 	workflowRuns := s.studio.WorkflowRuns()
-	encoders := s.encoderCapabilities(r.Context())
+	_ = s.encoderCapabilities(r.Context())
 	writeJSON(w, http.StatusOK, map[string]any{
-		"hardwareEncoders": ffmpeg.HardwareFamilies(encoders),
+		"hardwareEncoders": s.usableCapabilities(r.Context()),
 		"version":          s.version,
 		"commit":           s.commit,
 		"platform":         runtime.GOOS + "/" + runtime.GOARCH,
@@ -95,7 +94,11 @@ func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
 		"videoCodecs":      config.SupportedVideoCodecs,
 		"av1Encoders":      config.SupportedAV1Encoders,
 		"encoders":         encoders,
-		"hardwareEncoders": ffmpeg.HardwareFamilies(encoders),
+		"hardwareEncoders": s.usableCapabilities(r.Context()),
+		"bitDepths":        config.SupportedBitDepths,
+		"hdrModes":         config.SupportedHDRModes,
+		"toneMaps":         config.SupportedToneMaps,
+		"audioChannels":    config.SupportedAudioChannels,
 		"extensions":       config.DefaultExtensions(),
 		"recipes":          config.Recipes(),
 		"modes":            []string{"remux", "encode", "rename"},

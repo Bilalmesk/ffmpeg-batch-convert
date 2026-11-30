@@ -53,6 +53,7 @@ type Server struct {
 	tools      toolchain.Registry
 	encoderMu  sync.Mutex
 	encoders   map[string]bool
+	usable     map[string]bool
 	version    string
 	commit     string
 	startedAt  time.Time
@@ -184,10 +185,19 @@ func (s *Server) encoderCapabilities(ctx context.Context) map[string]bool {
 	if err != nil {
 		return nil
 	}
+	usable := ffmpeg.ProbeUsable(ctx, s.tool, encoders)
 	s.encoderMu.Lock()
 	s.encoders = encoders
+	s.usable = usable
 	s.encoderMu.Unlock()
 	return encoders
+}
+
+func (s *Server) usableCapabilities(ctx context.Context) map[string]bool {
+	s.encoderCapabilities(ctx)
+	s.encoderMu.Lock()
+	defer s.encoderMu.Unlock()
+	return s.usable
 }
 
 func (s *Server) refreshHealth(ctx context.Context) ffmpeg.Health {

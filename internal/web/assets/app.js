@@ -384,6 +384,11 @@
     { id: "overwrite", key: "overwrite" },
     { id: "videoCodec", key: "videoCodec" },
     { id: "av1Encoder", key: "av1Encoder" },
+    { id: "encoder", key: "encoder" },
+    { id: "bitDepth", key: "bitDepth" },
+    { id: "hdrMode", key: "hdrMode" },
+    { id: "toneMap", key: "toneMap" },
+    { id: "audioChannels", key: "audioChannels" },
     { id: "crf", key: "crf", type: "number" },
     { id: "preset", key: "preset" },
     { id: "audioCodec", key: "audioCodec" },
@@ -397,6 +402,7 @@
     { id: "aspect", key: "aspect" },
     { id: "extensions", key: "extensions", type: "list" },
     { id: "faststart", key: "faststart", type: "bool" },
+    { id: "evenDimensions", key: "evenDimensions", type: "bool" },
     { id: "genpts", key: "genPts", type: "bool" },
     { id: "verifyOutput", key: "verifyOutput", type: "bool" },
     { id: "hashFiles", key: "hashFiles", type: "bool" },
@@ -488,6 +494,18 @@
       state.selected.clear();
       renderScanPreview();
     }
+    if (mode !== "encode") {
+      state.config.encoder = "auto";
+      state.config.bitDepth = "auto";
+      state.config.hdrMode = "auto";
+      state.config.audioChannels = "auto";
+      ["encoder", "bitDepth", "hdrMode", "toneMap", "audioChannels", "evenDimensions"].forEach((id) => {
+        const element = document.getElementById(id);
+        if (!element) return;
+        if (element.type === "checkbox") element.checked = state.config.evenDimensions !== false;
+        else element.value = state.config[BINDINGS.find((binding) => binding.id === id)?.key] || "auto";
+      });
+    }
     updateModeUI();
     renderCommandPreview();
     updateLaunchSummary();
@@ -519,6 +537,23 @@
     const audio = state.config.audioCodec;
     $("#audioRateField").hidden = !(audio === "aac" || audio === "opus");
     $("#audioLanguageField").hidden = state.config.audioTracks !== "preferred";
+
+    const encodeOnly = ["encoder", "bitDepth", "hdrMode", "toneMap", "audioChannels", "evenDimensions"];
+    encodeOnly.forEach((id) => {
+      const element = document.getElementById(id);
+      if (element) element.disabled = mode !== "encode";
+    });
+    const families = state.capabilities && state.capabilities.hardwareEncoders
+      ? Object.keys(state.capabilities.hardwareEncoders).filter((key) => state.capabilities.hardwareEncoders[key])
+      : [];
+    const hint = $("#encoderHint");
+    if (hint) {
+      hint.textContent = mode !== "encode"
+        ? "Encode mode only; remux copies the original bitstream."
+        : families.length
+          ? `Detected: ${families.join(", ")} + software. Auto prefers hardware.`
+          : "No hardware encoders detected; software is used.";
+    }
   }
 
   function updateDerivedUI() {
@@ -3091,7 +3126,7 @@
       state.config = payload && payload.config ? payload.config : status.config;
       state.configPath = (payload && payload.configPath) || status.configPath || "";
       state.recipes = (payload && payload.recipes) || [];
-      state.capabilities = payload;
+      try { state.capabilities = await api("/api/capabilities"); } catch { state.capabilities = null; }
       writeConfigToForm();
       renderStatus(status);
       $("#footerConfig").textContent = state.configPath;

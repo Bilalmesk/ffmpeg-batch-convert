@@ -151,6 +151,20 @@ func TestDashboardHasStudioViews(t *testing.T) {
 	}
 }
 
+func TestDashboardHasHardMediaControls(t *testing.T) {
+	server, _ := testServer(t)
+	rec := request(t, server.Handler(), http.MethodGet, "/", nil, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("index: %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{`id="encoder"`, `id="bitDepth"`, `id="hdrMode"`, `id="toneMap"`, `id="audioChannels"`, `id="evenDimensions"`, `id="encoderHint"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %s", want)
+		}
+	}
+}
+
 func TestStaticIndex(t *testing.T) {
 	server, _ := testServer(t)
 	rec := request(t, server.Handler(), http.MethodGet, "/", nil, "")
