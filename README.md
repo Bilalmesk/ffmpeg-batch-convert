@@ -453,28 +453,34 @@ ffbatch tune "D:\Archive\movie.mkv" --metric ssim --min 0.96 --samples 2 --sampl
 ffbatch tune "D:\Archive\movie.mkv" --search-only --json
 ```
 
-It extracts 3 × 8-second samples by stream copy (so HDR metadata, bit depth and
-rotation are preserved), encodes each CRF candidate with the same encoder/HDR
-policy as the full run, and measures the candidate against its sample. The
-candidate score is the minimum across samples; a binary search walks the codec's
-practical CRF range (H.264 16–36, H.265 18–38, AV1 20–50). Default targets are
-VMAF 93, SSIM 0.95 and PSNR 40. `--min`, `--samples` (1–10),
-`--sample-seconds` (1–60), `--min-crf`/`--max-crf` and `--threads` tune the
-search.
+It extracts 3 × 8-second samples (or one whole-file sample for short inputs) by
+stream copy (so HDR metadata, bit depth and rotation are preserved), encodes
+each CRF candidate with the same encoder/HDR policy as the full run, and
+measures the candidate against its sample. Stream copy starts at the keyframe at
+or before each requested position and caps the
+window to the requested frame count; the report's `startMs` is the requested
+source position and its duration is the probed clip duration, not the requested
+duration, for size estimates. The candidate score is the minimum across samples; a binary search walks the codec's practical CRF range
+(H.264 16–36, H.265 18–38, AV1 20–50). Default targets are VMAF 93, SSIM 0.95
+and PSNR 40. `--min`, `--samples` (1–10), `--sample-seconds` (1–60),
+`--min-crf`/`--max-crf` and `--threads` tune the search.
 
 Unless `--search-only` is set, the chosen CRF is handed to the normal engine, so
 verification, atomic commit, overwrite rules, reports, `--delete-source`,
 `--archive` and hardware fallback all still apply. `--json` emits the tune
-report; with a full encode it also includes the final `run` snapshot.
-`--search-only` stops after the report and never writes the full output.
+report; with a full encode it adds the final engine snapshot under `run` at the
+top level. `--search-only` stops after the report and never writes the full
+output.
 
 Hardware is measured, not assumed: sample encodes use the same encoder family as
 the full run. If a hardware sample fails and the software retry succeeds, the
-search switches to software for the remaining candidates and the full encode is
-pinned to `encoder=software`, so the chosen CRF is not applied to a different
-encoder. For HDR→SDR, the same tonemap filter is applied to the reference sample,
-so a tonemapped candidate is never scored against a raw HDR reference. Samples
-are temporary; `--keep-samples` keeps them and adds their paths to the report.
+search switches to software, re-measures every candidate on software (so a CRF
+seen on hardware is never reused), records `latched: true` plus a warning in the
+report, and pins the full encode to `encoder=software`. For HDR→SDR, the same
+tonemap filter is applied to the reference sample, so a tonemapped candidate is
+never scored against a raw HDR reference. Samples are temporary;
+`--keep-samples` keeps them and adds their paths to the report. Trimming uses
+the effective trimmed duration, with sample positions offset by `--trim-start`.
 A source with unknown duration fails early. There is deliberately no
 target-size/two-pass mode and no dashboard or workflow tune step.
 

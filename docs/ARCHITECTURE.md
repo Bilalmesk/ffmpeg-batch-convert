@@ -95,22 +95,25 @@ growth. A hardware run that fails or verifies badly is retried once in software.
 ## Adaptive tune
 
 `internal/tune` implements `ffbatch tune`. It probes the input, computes evenly
-spaced sample positions (or one sample for short files), and extracts each as a
-stream-copy MKV so HDR metadata, bit depth and rotation survive. A binary search
-over the codec's CRF range runs `ffmpeg.Build` on every sample with the same
-encoder/HDR policy as the full encode, then scores each candidate with
-`quality.Measure`. The candidate score is the minimum across samples.
+spaced sample positions (or one whole-file sample for short files), and extracts
+each as a stream-copy MKV so HDR metadata, bit depth and rotation survive. The
+trim start offsets the requested windows; a frame cap bounds each window even
+when the preceding keyframe is far away, and the probed duration (not the
+requested one) feeds the estimate. A binary search over the codec's CRF range
+runs `ffmpeg.Build` on every sample with the same encoder/HDR policy as the full
+encode, then scores each candidate with `quality.Measure`. The candidate score
+is the minimum across samples.
 
 `quality.Request.ReferenceFilter` applies the tonemap/pad chain to the reference
 side, so an SDR candidate is scored against a tonemapped reference instead of a
 raw HDR frame. `ffmpeg.AnalysisFilter` is the exported helper that builds it.
 
-If a hardware sample fails and the software retry succeeds, the search latches
-to software and records `measuredEncoder: "software"`; the CLI pins the full run
-to software. The full encode is not a second encoder path: `runBatchWithResult`
-runs the normal engine and returns the final `RunSnapshot` for the combined
-`--json` document. Search-only mode returns the tune report only. Tuning is
-deliberately CLI-only.
+If a hardware sample fails and the software retry succeeds, the search records
+`latched` plus a warning, re-measures every candidate on software (hardware
+scores are never reused), and the CLI pins the full run to software. The full
+encode is not a second encoder path: `runBatchWithResult` runs the normal engine
+and returns the final `RunSnapshot` for the combined `--json` document.
+Search-only mode returns the tune report only. Tuning is deliberately CLI-only.
 
 ## Lifecycle of a batch
 

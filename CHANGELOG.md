@@ -13,12 +13,16 @@ All notable changes to this project are documented here. The format follows
   the chosen value.
 - Every candidate CRF, its minimum sample score, mean sample bytes and the
   estimated full size are reported; `--search-only` stops before the full encode
-  and `--json` includes the report (plus the final `run` snapshot when encoding).
+  and `--json` includes the report (plus the final `run` snapshot at the top
+  level when encoding).
 - **HDR-aware reference scoring**: `quality.Request.ReferenceFilter` applies the
   same tonemap/pad chain to the reference, so an SDR candidate is scored against
   a tonemapped reference while sample extraction stays stream-copy.
-- Hardware latch: a failed hardware sample retries in software, switches the
-  remaining search to software and pins the full encode to `encoder=software`.
+- Hardware latch: a failed hardware sample retries in software, the search
+  re-measures every candidate on software and the full encode is pinned to
+  `encoder=software`; the report records `latched` and a warning.
+- Samples honour trimming, use one whole-file sample for short inputs, are
+  frame-capped to the requested window, and report their probed duration.
 - `--keep-samples` preserves the temporary clips and their paths in the report.
 
 ### Changed
