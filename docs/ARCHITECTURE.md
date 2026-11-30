@@ -100,7 +100,9 @@ each as a stream-copy MKV so HDR metadata, bit depth and rotation survive. Each
 window snaps to the nearest source keyframe within a 30-second probe, the trim
 start constrains the search range, repeated keyframes are merged, a frame cap
 bounds the window, and the probed duration (not the requested one) feeds the
-estimate. A binary search over the codec's CRF range runs `ffmpeg.Build` on
+estimate. Sources without a usable frame rate, or a trimmed range with no
+keyframe inside it, fail before encoding rather than sampling the wrong
+content. A binary search over the codec's CRF range runs `ffmpeg.Build` on
 every sample with the same encoder/HDR policy as the full encode, then scores
 each candidate with `quality.Measure`. The candidate score is the minimum across
 samples.

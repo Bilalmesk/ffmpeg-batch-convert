@@ -482,9 +482,10 @@ report, and pins the full encode to `encoder=software`. For HDR→SDR, the same
 tonemap filter is applied to the reference sample, so a tonemapped candidate is
 never scored against a raw HDR reference. Samples are temporary;
 `--keep-samples` keeps them and adds their paths to the report. Trimming uses
-the effective trimmed duration, with sample positions offset by `--trim-start`.
-A source with unknown duration fails early. There is deliberately no
-target-size/two-pass mode and no dashboard or workflow tune step.
+the effective trimmed duration, with sample positions offset by `--trim-start`; a
+source with unknown duration or frame rate, or a trimmed range without any
+keyframe, fails early instead of sampling the wrong content. There is
+deliberately no target-size/two-pass mode and no dashboard or workflow tune step.
 
 ### MKV muxing
 
