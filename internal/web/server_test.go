@@ -197,6 +197,9 @@ func TestDashboardHasAccessibleActionLabels(t *testing.T) {
 		`id="startError"`,
 		`id="viewTitle" tabindex="-1"`,
 		`data-empty-action="convert"`,
+		`data-empty-action="runs"`,
+		`data-empty-action="workflow-input"`,
+		`data-empty-action="browse-watch"`,
 		`class="empty-mini-icon"`,
 	} {
 		if !strings.Contains(body, want) {

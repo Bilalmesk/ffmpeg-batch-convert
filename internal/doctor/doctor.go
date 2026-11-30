@@ -18,7 +18,7 @@ import (
 type Check struct {
 	ID     string `json:"id"`
 	Label  string `json:"label"`
-	Status string `json:"status"` // pass | warn | fail
+	Status string `json:"status"` // pass | info | warn | fail
 	Detail string `json:"detail"`
 	Hint   string `json:"hint,omitempty"`
 }
@@ -92,7 +92,7 @@ func Run(ctx context.Context, tool ffmpeg.Tool, cfg config.Config, configPath, t
 				})
 			} else {
 				report.Checks = append(report.Checks, Check{
-					ID: "hw-" + family, Label: "Hardware " + family, Status: "warn",
+					ID: "hw-" + family, Label: "Hardware " + family, Status: "info",
 					Detail: "not exposed by this FFmpeg build",
 					Hint:   "Optional. Software encoding remains available.",
 				})

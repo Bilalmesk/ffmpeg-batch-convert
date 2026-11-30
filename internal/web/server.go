@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/config"
+	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/doctor"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/ffmpeg"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/studio"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/toolchain"
@@ -51,6 +52,9 @@ type Server struct {
 	toolsMu    sync.Mutex
 	toolsAt    time.Time
 	tools      toolchain.Registry
+	doctorMu   sync.Mutex
+	doctorAt   time.Time
+	doctor     doctor.Report
 	encoderMu  sync.Mutex
 	encoders   map[string]bool
 	usable     map[string]bool

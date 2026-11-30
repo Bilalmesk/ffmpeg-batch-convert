@@ -1474,6 +1474,8 @@ progress.tiny { height: 5px; }
 .check-row[data-status="pass"] .check-badge { background: var(--ok-soft); color: var(--ok); }
 .check-row[data-status="warn"] .check-badge { background: var(--warn-soft); color: var(--warn); }
 .check-row[data-status="fail"] .check-badge { background: var(--bad-soft); color: var(--bad); }
+.check-row[data-status="info"] .check-badge { background: var(--info-soft); color: var(--info); }
+.check-row[data-status="info"] .check-hint { color: var(--muted); }
 .check-badge .icon { width: 12px; height: 12px; }
 .check-label { font-size: 12px; font-weight: 600; }
 .check-detail { color: var(--faint); font-size: 10.5px; margin-top: 1px; word-break: break-word; }
@@ -1686,7 +1688,9 @@ dialog[open] { animation: dialogIn .2s var(--ease); }
   .convert-side { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(280px, .8fr); align-items: start; }
   .launch-card { position: static; }
   .doctor-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: none; grid-template-rows: auto; }
-  .doctor-layout > .card { grid-area: auto; }
+  .doctor-layout > .card:nth-child(1),
+  .doctor-layout > .card:nth-child(2),
+  .doctor-layout > .card:nth-child(3) { grid-area: auto; }
   .watch-layout { grid-template-columns: minmax(0, 1fr); }
 }
 
@@ -1773,6 +1777,25 @@ dialog[open] { animation: dialogIn .2s var(--ease); }
 @media (max-height: 760px) and (min-width: 1021px) {
   .launch-card { position: static; }
 }
+
+/* Readability floor for dense metadata across cards and run rows. */
+.pill { font-size: 11px; }
+.pill.tiny { font-size: 10.5px; }
+.eyebrow { font-size: 10.5px; }
+.hint { font-size: 11.5px; }
+.file-size { font-size: 11px; }
+.file-ext { font-size: 10px; }
+.range-scale { font-size: 10px; }
+.watch-meta, .watch-error { font-size: 10.5px; }
+.watch-level { font-size: 10px; }
+.run-item-meta { font-size: 10.5px; }
+.stat small { font-size: 10px; }
+.job-meta, .job-speed { font-size: 10.5px; }
+.job-progress-top { font-size: 10px; }
+.check-detail { font-size: 11px; }
+.check-hint { font-size: 10.5px; }
+.encoder-badges .pill { font-size: 10.5px; }
+.activity .lvl { font-size: 10px; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

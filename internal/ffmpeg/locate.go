@@ -164,23 +164,42 @@ type Health struct {
 	Error   string `json:"error,omitempty"`
 }
 
-// Check verifies both executables by running them.
+// Check verifies both executables by running them. A single transient start
+// failure on a busy Windows host should not leave the dashboard permanently in
+// "FFmpeg missing" state, so each probe gets one immediate retry.
 func (t Tool) Check(ctx context.Context) Health {
 	health := Health{FFmpeg: t.FFmpeg, FFprobe: t.FFprobe}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	if out, err := exec.CommandContext(ctx, t.FFmpeg, "-version").Output(); err != nil {
+	if out, err := probeVersion(ctx, t.FFmpeg); err != nil {
 		health.Error = "ffmpeg failed: " + firstLine(err.Error())
 		return health
 	} else if lines := strings.Split(string(out), "\n"); len(lines) > 0 {
 		health.Version = strings.TrimSpace(lines[0])
 	}
-	if _, err := exec.CommandContext(ctx, t.FFprobe, "-version").Output(); err != nil {
+	if _, err := probeVersion(ctx, t.FFprobe); err != nil {
 		health.Error = "ffprobe failed: " + firstLine(err.Error())
 		return health
 	}
 	health.OK = true
 	return health
+}
+
+func probeVersion(ctx context.Context, path string) ([]byte, error) {
+	out, err := exec.CommandContext(ctx, path, "-version").Output()
+	if err == nil {
+		return out, nil
+	}
+	select {
+	case <-ctx.Done():
+		return nil, err
+	case <-time.After(120 * time.Millisecond):
+	}
+	out, retryErr := exec.CommandContext(ctx, path, "-version").Output()
+	if retryErr == nil {
+		return out, nil
+	}
+	return nil, err
 }
 
 func firstLine(s string) string {

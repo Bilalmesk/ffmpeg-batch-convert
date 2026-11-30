@@ -2357,11 +2357,11 @@
   // -------------------------------------------------------------------------
   // Doctor
   // -------------------------------------------------------------------------
-  async function loadDoctor() {
+  async function loadDoctor({ refresh = false } = {}) {
     const list = $("#checkList");
     list.innerHTML = '<li class="check-row"><div></div><div><div class="check-label">Running diagnostics…</div><div class="check-detail">Probing FFmpeg and the file system.</div></div></li>';
     try {
-      const report = await api("/api/doctor");
+      const report = await api(`/api/doctor${refresh ? "?refresh=1" : ""}`);
       state.doctor = report;
       renderDoctor(report);
     } catch (error) {
@@ -2413,15 +2413,17 @@
     list.replaceChildren();
     let failures = 0;
     let warnings = 0;
+    let optional = 0;
     (report.checks || []).forEach((check) => {
       if (check.status === "fail") failures += 1;
       if (check.status === "warn") warnings += 1;
+      if (check.status === "info") optional += 1;
       const row = document.createElement("li");
       row.className = "check-row";
       row.dataset.status = check.status;
       const badge = document.createElement("span");
       badge.className = "check-badge";
-      badge.append(check.status === "pass" ? svgIcon("check") : svgIcon("alert"));
+      badge.append(check.status === "pass" ? svgIcon("check") : check.status === "info" ? svgIcon("info") : svgIcon("alert"));
       const text = document.createElement("div");
       const label = document.createElement("div");
       label.className = "check-label";
@@ -2447,6 +2449,9 @@
     } else if (warnings > 0) {
       summary.dataset.tone = "warn";
       summary.textContent = `${warnings} warning${warnings === 1 ? "" : "s"}`;
+    } else if (optional > 0) {
+      summary.dataset.tone = "info";
+      summary.textContent = `${optional} optional not detected`;
     } else {
       summary.dataset.tone = "ok";
       summary.textContent = "All checks pass";
@@ -2503,7 +2508,7 @@
   }
 
   function bindDoctor() {
-    $("#doctorRefresh").addEventListener("click", loadDoctor);
+    $("#doctorRefresh").addEventListener("click", () => loadDoctor({ refresh: true }));
     $("#copyDiagnostics").addEventListener("click", copyDiagnostics);
   }
 

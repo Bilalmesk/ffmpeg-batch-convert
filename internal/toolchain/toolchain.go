@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -137,11 +138,31 @@ var specs = []spec{
 }
 
 // Detect resolves every known tool. Missing tools are reported, not treated as
-// errors. overrides maps tool IDs to explicit executable paths.
+// errors. overrides maps tool IDs to explicit executable paths. Detection runs
+// with bounded concurrency because each probe starts an external process.
 func Detect(ctx context.Context, overrides map[string]string) Registry {
 	registry := Registry{Tools: make(map[string]Tool, len(specs))}
+	const workers = 6
+	jobs := make(chan spec, len(specs))
 	for _, item := range specs {
-		registry.Tools[item.id] = build(ctx, item, overrides[item.id])
+		jobs <- item
+	}
+	close(jobs)
+	results := make(chan Tool, len(specs))
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for item := range jobs {
+				results <- build(ctx, item, overrides[item.id])
+			}
+		}()
+	}
+	wg.Wait()
+	close(results)
+	for tool := range results {
+		registry.Tools[tool.ID] = tool
 	}
 	return registry
 }
@@ -273,32 +294,48 @@ func ffmpegCapabilities(ctx context.Context, path string, base []string) []strin
 	caps := append([]string(nil), base...)
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
-	if out, err := exec.CommandContext(ctx, path, "-hide_banner", "-encoders").Output(); err == nil {
+	var encoderCaps, filterCaps []string
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		out, err := exec.CommandContext(ctx, path, "-hide_banner", "-encoders").Output()
+		if err != nil {
+			return
+		}
 		text := string(out)
 		if strings.Contains(text, "libsvtav1") || strings.Contains(text, "libaom-av1") || strings.Contains(text, "librav1e") {
-			caps = append(caps, "av1")
+			encoderCaps = append(encoderCaps, "av1")
 		}
 		if strings.Contains(text, "libx264") {
-			caps = append(caps, "h264")
+			encoderCaps = append(encoderCaps, "h264")
 		}
 		if strings.Contains(text, "libx265") {
-			caps = append(caps, "h265")
+			encoderCaps = append(encoderCaps, "h265")
 		}
 		if strings.Contains(text, "libopus") {
-			caps = append(caps, "opus")
+			encoderCaps = append(encoderCaps, "opus")
 		}
 		if strings.Contains(text, " flac ") {
-			caps = append(caps, "flac")
+			encoderCaps = append(encoderCaps, "flac")
 		}
-	}
-	if out, err := exec.CommandContext(ctx, path, "-hide_banner", "-filters").Output(); err == nil {
+	}()
+	go func() {
+		defer wg.Done()
+		out, err := exec.CommandContext(ctx, path, "-hide_banner", "-filters").Output()
+		if err != nil {
+			return
+		}
 		text := string(out)
 		for _, name := range []string{"libvmaf", "ssim", "psnr"} {
 			if strings.Contains(text, " "+name+" ") {
-				caps = append(caps, name)
+				filterCaps = append(filterCaps, name)
 			}
 		}
-	}
+	}()
+	wg.Wait()
+	caps = append(caps, encoderCaps...)
+	caps = append(caps, filterCaps...)
 	return dedupe(caps)
 }
 

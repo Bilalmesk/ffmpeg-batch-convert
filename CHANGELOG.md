@@ -50,6 +50,11 @@ All notable changes to this project are documented here. The format follows
   Finished, Workflows, Runs and Watch cards an icon, explanation and next action.
 - Empty queues disable the pause control, and finished queue rows expose an Open
   action.
+- Doctor reports absent optional hardware as informational rather than warnings;
+  toolchain detection runs with bounded concurrency, Doctor results are cached
+  briefly with **Re-run checks** bypassing the cache, and version probes retry
+  once after a transient launch failure.
+- The README dashboard screenshots now show the current seven-view v0.8 shell.
 
 ### Notes
 

@@ -387,11 +387,25 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDoctor(w http.ResponseWriter, r *http.Request) {
+	refresh := r.URL.Query().Get("refresh") == "1"
+	s.doctorMu.Lock()
+	if !refresh && !s.doctorAt.IsZero() && time.Since(s.doctorAt) < 30*time.Second {
+		report := s.doctor
+		s.doctorMu.Unlock()
+		writeJSON(w, http.StatusOK, report)
+		return
+	}
+	s.doctorMu.Unlock()
+
 	_ = s.refreshHealth(r.Context())
 	cfg, path := s.currentConfig()
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	report := doctor.Run(ctx, s.tool, cfg, path, s.toolError)
+	s.doctorMu.Lock()
+	s.doctor = report
+	s.doctorAt = time.Now()
+	s.doctorMu.Unlock()
 	writeJSON(w, http.StatusOK, report)
 }
 
