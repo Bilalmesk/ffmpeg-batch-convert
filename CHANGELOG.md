@@ -4,6 +4,43 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-11-30
+
+### Added
+
+- **Hardware encoding** for NVENC, QSV, AMF, VAAPI and VideoToolbox with
+  capability probing, family-aware presets/quality and one automatic software
+  retry when hardware fails or produces a bad output.
+- **HDR and 10-bit** probing, auto preserve/tonemap policy, HDR10/HLG
+  detection, BT.709 tonemapping (`hable`, `mobius`, `reinhard`), colour
+  metadata preservation, 8/10-bit output control and colour/depth verification.
+- **Real-world source handling**: odd dimensions are padded to even, rotation
+  and VFR are reported, multi-video/no-audio/5.1 tracks are surfaced, audio
+  downmix forces AAC when needed, and malformed/odd sources are explained.
+- **`ffbatch analyze`**: deep media report with warnings and recommendations,
+  human-readable or `--json`.
+- **`ffbatch sheet`**: one contact-sheet image spanning the whole file by
+  default, with explicit interval/grid/width controls, dry-run and JSON.
+- Dashboard controls for encoder, bit depth, HDR mode, tonemap, audio channels
+  and even-dimension padding; Doctor reports usable hardware families.
+- New config fields and CLI flags for all of the above.
+
+### Changed
+
+- `ffmpeg.Build` now takes encoder capabilities and records the selected
+  family/encoder in the result.
+- Hardware is only auto-selected after a tiny null-encode probe; a listed but
+  unusable encoder is not trusted.
+- H.264 + HDR auto tonemaps; HEVC/AV1 + HDR auto preserves 10-bit.
+- Remux/rename reject explicit video controls that stream copy cannot apply.
+- Workflows and the dashboard preview share the same encoder capabilities.
+
+### Fixed
+
+- Odd dimensions no longer fail verification after padding.
+- Tonemapped output is rejected if it still reports a PQ/HLG transfer.
+- A failed hardware encode no longer fails the job when fallback is enabled.
+
 ## [0.6.0] - 2026-11-30
 
 ### Added

@@ -15,10 +15,13 @@ cmd/ffbatch/main.go      go-install entry point
              ├── doctor
              ├── engine
              │    ├── disk
-             │    ├── ffmpeg
+             │    ├── ffmpeg   (encoder matrix, HDR policy, filters)
              │    ├── hashutil
-             │    ├── mediainfo
+             │    ├── mediainfo (deep facts)
              │    └── units
+             ├── analysis
+             ├── sheet
+             ├── doctor
              ├── watch
              │    └── engine
              ├── state
@@ -72,6 +75,22 @@ file list, so later edits cannot change queued work.
 The dashboard is a client of the studio: `/api/queue`, `/api/workflows`,
 `/api/workflow-runs`, `/api/tools` and the SSE snapshot. Workflow progress uses
 `workflow.Options.OnProgress`; step transitions use `OnEvent`.
+
+## Hard media
+
+`ffmpeg.SelectEncoder` is a pure matrix over codec, desired bit depth, exposed
+encoders and probed usable families. Auto order is NVENC → VideoToolbox → QSV →
+AMF → VAAPI → software. `ProbeUsable` runs a tiny null encode per family because
+`ffmpeg -encoders` lists build support, not a working driver.
+
+`ResolveVideoPolicy` decides bit depth and HDR mode before selecting an encoder,
+so a 10-bit HDR preserve request skips 8-bit-only QSV. Tonemapping uses
+`zscale`/`tonemap` and writes BT.709; preserve copies colour metadata. Odd
+dimensions are padded, never cropped, and verification accepts the one-pixel
+growth. A hardware run that fails or verifies badly is retried once in software.
+
+`internal/analysis` turns deep `mediainfo` facts into warnings;
+`internal/sheet` builds the one-image contact sheet. Both are CLI-first.
 
 ## Lifecycle of a batch
 
@@ -336,6 +355,10 @@ own config; it is validated, used for that run, and optionally persisted.
   and real runs for `ts-repair`, `mkv-preserve`, `hls-delivery`, audio extraction
   and AV1 → SSIM gate → copy. Event tests cover step ordering, report IDs and
   the finished report.
+- Hard-media tests cover HDR10/HLG/10-bit probe fixtures, rotation/VFR/chapter/
+  attachment parsing, analysis warnings, encoder selection, hardware argv,
+  tonemap/pad/downmix filters, colour/depth verification, a real NVENC→software
+  fallback, analyze JSON, and a rendered contact sheet.
 - State tests cover round-trip, newer-schema refusal, corruption quarantine,
   caps, run snapshots and workflow document validation. Studio tests use fake
   runners for queue order, pause, promote, cancel, retry, health gating,

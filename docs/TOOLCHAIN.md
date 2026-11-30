@@ -30,6 +30,12 @@ Run `ffbatch tools` to see what is installed. Paths can be overridden per tool i
 | SSIM/PSNR (FFmpeg filters) | `ffbatch quality --metric ssim/psnr` | Signal-fidelity checks that work on every FFmpeg build |
 | libsvtav1 / libaom-av1 / librav1e (FFmpeg encoders) | `ffbatch encode --codec av1` | AV1 encoding through the normal verified pipeline |
 
+Hardware encoders are part of FFmpeg itself: NVENC, QSV, AMF, VAAPI and
+VideoToolbox are selected only after a tiny null-encode probe, and a runtime
+failure falls back once to software. QSV is treated as 8-bit only. HDR/10-bit
+policy is applied before encoder selection, so preserve can choose software
+HEVC/AV1 instead of an 8-bit-only hardware path.
+
 All of these capabilities are also available as typed steps in
 `ffbatch workflow` (`probe`, `convert`, `quality`, `mux`, `package`, `audio`,
 `copy`, `delete`). See [WORKFLOWS.md](WORKFLOWS.md) for multi-tool recipes such

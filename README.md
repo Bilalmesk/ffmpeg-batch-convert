@@ -5,7 +5,7 @@
 
 **A durable local FFmpeg batch studio and workflow engine for Windows, macOS and Linux.** One Go binary, two front ends: a polished command line and a live web dashboard. Convert a folder, queue work, watch an inbox, or chain probe → convert → quality gate → mux → package → audio in one repeatable workflow.
 
-> **Latest release:** [v0.6.0 — the persistent studio](https://github.com/Bilalmesk/ffmpeg-batch-convert/releases/tag/v0.6.0)
+> **Latest release:** [v0.7.0 — hard media](https://github.com/Bilalmesk/ffmpeg-batch-convert/releases/tag/v0.7.0)
 
 **Jump to:** [What it handles](#what-it-handles) · [Install](#install) · [CLI](#quick-start-with-the-cli) · [Workflows](#quick-start-with-workflows) · [Pro toolchain](#pro-toolchain) · [Safety](#safety-model) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting)
 
@@ -31,7 +31,10 @@ FFBatch keeps the useful part — FFmpeg — and wraps it in a proper tool:
 - **Parallel workers**, cancellation, retry of failed jobs, skip/number/replace/fail collision policies.
 - **Trim and track selection**: cut at in/out points, pick the first audio track or all tracks in a preferred language.
 - **Stream-aware planning**: picks the real video stream (not cover art), converts text subtitles to `mov_text` for MP4, skips bitmap subtitles with a warning, and falls back to AAC when copied audio would not play.
-- **AV1, H.264 and H.265** encoding, plus MKVToolNix, MP4Box/Bento4, yt-dlp and VMAF integrations when those optional tools are installed.
+- **Hardware and software encoding**: NVENC, QSV, AMF, VAAPI and VideoToolbox when available, with automatic software fallback. AV1, H.264 and H.265, plus MKVToolNix, MP4Box/Bento4, yt-dlp and VMAF integrations.
+- **HDR and 10-bit**: detect HDR10/HLG, preserve colour metadata and 10-bit, or tonemap to BT.709 SDR with hable/mobius/reinhard.
+- **Difficult sources**: odd dimensions are padded, rotation/VFR/multiple video/no audio/5.1 layouts are reported, and stereo/mono downmix works on encode.
+- **`ffbatch analyze`** for a deep media report, and **`ffbatch sheet`** for a whole-file contact sheet.
 - **Audio extraction** to FLAC, Opus, MP3, M4A or WAV, with optional loudness normalization.
 - **Multi-step workflows** that chain probe, convert, quality gates, MKV muxing, HLS/DASH packaging, audio and copy/delete into repeatable recipes.
 - **Reports** in JSON and CSV, optional text logs.
@@ -52,6 +55,10 @@ FFBatch keeps the useful part — FFmpeg — and wraps it in a proper tool:
 | Download and convert | `ffbatch fetch` then `watch`/`convert` | yt-dlp ingest plus the normal safe pipeline |
 | Archive / audit / evidence | `--hash-files --archive --report`, then `verify` | SHA-256 chain of custody and re-checkable manifests |
 | One input → several deliverables | `workflow multi-delivery` | H.264 MP4 + AV1 + VMAF gate + FLAC in one run |
+| HDR/10-bit source | `--hdr-mode preserve` or `--hdr-mode tonemap` | Preserve HEVC/AV1 10-bit or produce BT.709 SDR |
+| Faster encodes | `--encoder qsv` / `nvenc` / `amf` / `vaapi` / `videotoolbox` | Hardware quality with one software fallback |
+| Understand a file | `ffbatch analyze FILE --json` | Codec, HDR, rotation, VFR, audio layout, warnings |
+| Preview a file visually | `ffbatch sheet FILE --out sheet.jpg` | One contact sheet spanning the whole file |
 | Dashboard on a LAN | `ffbatch serve --token ...` | Token auth, loopback by default |
 
 The dashboard now covers conversion, the durable queue, workflows, watch
@@ -169,6 +176,16 @@ ffbatch verify --manifest "D:\Reports\convert.json"
 # AV1 encode through the same verified pipeline
 ffbatch encode "D:\Recordings\show.mkv" --codec av1 --crf 30 --preset medium
 
+# Hardware encode with automatic software fallback
+ffbatch encode "D:\Recordings" --codec h265 --encoder qsv --bit-depth 10 --hdr-mode preserve
+
+# HDR to SDR for older players
+ffbatch encode "D:\HDR\movie.mkv" --codec h264 --hdr-mode tonemap --tonemap hable
+
+# Inspect and preview a difficult file
+ffbatch analyze "D:\HDR\movie.mkv" --json
+ffbatch sheet "D:\HDR\movie.mkv" --out "D:\Previews\movie.jpg" --columns 5 --rows 5
+
 # Professional MKV muxing: keep tracks, chapters, tags and attachments
 ffbatch mux "D:\recording.ts" --output "D:\recording.mkv" --chapters chapters.xml
 
@@ -249,6 +266,8 @@ The full schema is in [`docs/WORKFLOWS.md`](docs/WORKFLOWS.md).
 | `ffbatch rename` | Shortcut for `convert --mode rename --to ts`. |
 | `ffbatch scan` | List matching files, sizes and extensions. |
 | `ffbatch probe` | Show container, duration, streams and size of one file. |
+| `ffbatch analyze` | Deep media report: HDR, bit depth, rotation, VFR, audio layout, warnings. |
+| `ffbatch sheet` | Build one contact-sheet image from a file. |
 | `ffbatch serve` | Start the durable local dashboard (`--open` launches the browser, `--state DIR` moves persistent state). |
 | `ffbatch doctor` | Check FFmpeg, encoders, config and output folder. |
 | `ffbatch verify` | Verify outputs against a JSON report or probe files. |
@@ -539,6 +558,13 @@ See [`ffbatch.example.json`](ffbatch.example.json) for every field.
   "genPts": true,
   "videoCodec": "h264",
   "av1Encoder": "svt",
+  "encoder": "auto",
+  "encoderFallback": true,
+  "bitDepth": "auto",
+  "hdrMode": "auto",
+  "toneMap": "hable",
+  "audioChannels": "auto",
+  "evenDimensions": true,
   "crf": 22,
   "preset": "fast",
   "audioCodec": "copy",
@@ -597,6 +623,8 @@ The original scripts live in [`legacy/`](legacy/) with a mapping table. The shor
 - **Encode** is CPU-bound. Start with one worker per physical core, then reduce if the machine becomes unresponsive. `--preset veryfast`/`fast` gives the best quality-per-minute; `slow`/`veryslow` buy smaller files.
 - **CRF**: 18 visually lossless, 20–22 high quality, 23–25 balanced, 26+ smaller. Lower is bigger and better.
 - **AV1**: `--av1-encoder svt` is the practical batch choice. `aom` is much slower, and `rav1e` sits between them. AV1 CRF uses a 0–63 scale and is not directly comparable to x264/x265 CRF.
+- **Hardware**: `--encoder auto` probes the actual device with a tiny null encode, not just `ffmpeg -encoders`. If a driver fails mid-run, FFBatch retries once in software and records the fallback. QSV is treated as 8-bit only; 10-bit HDR preserve skips it for software HEVC/AV1.
+- **HDR**: `auto` preserves HDR for HEVC/AV1 10-bit and tonemaps H.264 to BT.709. `preserve` forces 10-bit; `tonemap` is the SDR path. Odd dimensions are padded, never cropped.
 - Use `ffbatch quality` after a trial encode to verify that the chosen CRF still meets your quality bar.
 - Keep sources and outputs on the same volume when possible; the final rename is then instantaneous.
 - `--hash-files` adds one full read of every source and output. It is forced for `--archive`/`--delete-source`, where the audit trail matters more than the extra I/O.
@@ -612,6 +640,7 @@ cmd/ffbatch/   go-install entry point (thin wrapper over internal/cli)
 internal/
   cli/        commands, flag parsing, rich terminal output
   config/     defaults, validation, JSON load/save, recipes
+  analysis/   deep media facts -> warnings and recommendations
   audio/      audio-only extraction command construction
   disk/       free-space probes (Windows + Unix)
   doctor/     environment diagnostics
@@ -623,6 +652,7 @@ internal/
   muxer/      MKVToolNix command construction
   packager/   HLS/DASH plans for FFmpeg, MP4Box and Bento4
   quality/    VMAF, SSIM and PSNR measurement
+  sheet/      contact-sheet planning and rendering
   state/      versioned JSON queue, run, workflow and watch persistence
   studio/     durable queue, one execution slot, workflow runs and events
   toolchain/  optional tool detection, versions and hints
@@ -650,18 +680,18 @@ More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/API.md`](doc
 
 ### Release
 
-Current release: [v0.6.0](https://github.com/Bilalmesk/ffmpeg-batch-convert/releases/tag/v0.6.0). Tag a commit (`v0.6.0`) and push it. GitHub Actions runs tests and GoReleaser builds Windows, macOS and Linux archives with checksums. It then generates an SPDX SBOM and signed build-provenance/SBOM attestations for the archives. See [`.goreleaser.yaml`](.goreleaser.yaml).
+Current release: [v0.7.0](https://github.com/Bilalmesk/ffmpeg-batch-convert/releases/tag/v0.7.0). Tag a commit (`v0.7.0`) and push it. GitHub Actions runs tests and GoReleaser builds Windows, macOS and Linux archives with checksums. It then generates an SPDX SBOM and signed build-provenance/SBOM attestations for the archives. See [`.goreleaser.yaml`](.goreleaser.yaml).
 
 Verify a downloaded archive:
 
 ```bash
-gh attestation verify ffbatch_0.6.0_windows_amd64.zip --repo Bilalmesk/ffmpeg-batch-convert
+gh attestation verify ffbatch_0.7.0_windows_amd64.zip --repo Bilalmesk/ffmpeg-batch-convert
 ```
 
 Or install directly:
 
 ```bash
-go install github.com/Bilalmesk/ffmpeg-batch-convert/cmd/ffbatch@v0.6.0
+go install github.com/Bilalmesk/ffmpeg-batch-convert/cmd/ffbatch@v0.7.0
 ```
 
 ## Troubleshooting
