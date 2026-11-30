@@ -34,6 +34,7 @@ type Manager struct {
 	encoderMu sync.Mutex
 	tool      ffmpeg.Tool
 	encoders  map[string]bool
+	usable    map[string]bool
 
 	active  *Run
 	cancel  context.CancelFunc
@@ -66,7 +67,15 @@ func (m *Manager) encoderMap(ctx context.Context) map[string]bool {
 		return nil
 	}
 	m.encoders = encoders
+	m.usable = ffmpeg.ProbeUsable(ctx, m.tool, encoders)
 	return m.encoders
+}
+
+func (m *Manager) usableMap(ctx context.Context) map[string]bool {
+	m.encoderMap(ctx)
+	m.encoderMu.Lock()
+	defer m.encoderMu.Unlock()
+	return m.usable
 }
 
 // Start validates settings, scans the inputs, plans jobs and launches workers.

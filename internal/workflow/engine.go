@@ -22,6 +22,7 @@ type Options struct {
 	ToolPaths  map[string]string
 	FFmpeg     ffmpeg.Tool
 	Encoders   map[string]bool
+	Usable     map[string]bool
 	Log        func(level, message string)
 	RunID      string
 	OnEvent    func(Event)
@@ -171,7 +172,7 @@ func Run(ctx context.Context, wf Workflow, opts Options) (*Report, error) {
 		var result *stepResult
 		attempts := step.Retries + 1
 		for attempt := 1; attempt <= attempts; attempt++ {
-			result, err = runStep(ctx, step, params, state, opts.FFmpeg, opts.Encoders, runProgress(step.ID, opts.OnProgress))
+			result, err = runStep(ctx, step, params, state, opts.FFmpeg, opts.Encoders, opts.Usable, runProgress(step.ID, opts.OnProgress))
 			if err == nil {
 				break
 			}

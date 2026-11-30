@@ -168,6 +168,7 @@ func workflowRun(args []string, style term.Style) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	encoders, _ := tool.Encoders(ctx)
+	usable := ffmpeg.ProbeUsable(ctx, tool, encoders)
 	logf := func(level, message string) {
 		if asJSON {
 			return
@@ -196,6 +197,7 @@ func workflowRun(args []string, style term.Style) int {
 		ToolPaths: cfg.Tools,
 		FFmpeg:    tool,
 		Encoders:  encoders,
+		Usable:    usable,
 		Log:       logf,
 	})
 	if report != nil && asJSON {

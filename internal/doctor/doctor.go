@@ -83,7 +83,7 @@ func Run(ctx context.Context, tool ffmpeg.Tool, cfg config.Config, configPath, t
 		})
 	} else if encoders, err := tool.Encoders(ctx); err == nil {
 		report.Encoders = encoders
-		report.Hardware = detectHardware(encoders)
+		report.Hardware = ffmpeg.ProbeUsable(ctx, tool, encoders)
 		for _, family := range []string{"nvenc", "qsv", "amf", "vaapi", "videotoolbox"} {
 			if report.Hardware[family] {
 				report.Checks = append(report.Checks, Check{

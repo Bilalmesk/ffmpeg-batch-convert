@@ -42,6 +42,9 @@ func TestHardwareFailureFallsBackToSoftware(t *testing.T) {
 	cfg.CRF = 28
 	cfg.Preset = "ultrafast"
 	m := NewManager(tool)
+	// Pretend the hardware probe passed so the runtime failure path is tested.
+	m.encoders = map[string]bool{"h264_nvenc": true, "libx264": true}
+	m.usable = map[string]bool{"nvenc": true}
 	snapshot, err := m.Start(context.Background(), cfg, []string{input})
 	if err != nil {
 		t.Fatal(err)

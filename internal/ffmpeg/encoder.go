@@ -1,9 +1,12 @@
 package ffmpeg
 
 import (
+	"context"
 	"fmt"
+	"os/exec"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/config"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/mediainfo"
@@ -52,15 +55,44 @@ func ResolveBitDepth(cfg config.Config, source *mediainfo.Info, codec string) in
 	return 8
 }
 
+// ProbeUsable runs a tiny null encode per exposed hardware family. A listed
+// encoder is not proof that the driver and device exist.
+func ProbeUsable(ctx context.Context, tool Tool, encoders map[string]bool) map[string]bool {
+	usable := map[string]bool{}
+	for family := range HardwareFamilies(encoders) {
+		encoder := map[string]string{
+			"nvenc": "h264_nvenc", "qsv": "h264_qsv", "amf": "h264_amf",
+			"vaapi": "h264_vaapi", "videotoolbox": "h264_videotoolbox",
+		}[family]
+		if !encoders[encoder] {
+			continue
+		}
+		probeCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+		cmd := exec.CommandContext(probeCtx, tool.FFmpeg,
+			"-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=0.1",
+			"-c:v", encoder, "-f", "null", "-")
+		err := cmd.Run()
+		cancel()
+		if err == nil {
+			usable[family] = true
+		}
+	}
+	return usable
+}
+
 // SelectEncoder chooses a family from the requested policy and available
-// FFmpeg encoders. Unknown capabilities mean software.
-func SelectEncoder(cfg config.Config, codec string, source *mediainfo.Info, encoders map[string]bool) EncoderChoice {
+// FFmpeg encoders. Unknown capabilities mean software. A non-nil usable map
+// restricts auto/explicit hardware to families that passed ProbeUsable.
+func SelectEncoder(cfg config.Config, codec string, source *mediainfo.Info, encoders map[string]bool, usable map[string]bool) EncoderChoice {
 	depth := ResolveBitDepth(cfg, source, codec)
+	familyUsable := func(family EncoderFamily) bool {
+		return usable == nil || usable[string(family)]
+	}
 	explicit := EncoderFamily(strings.ToLower(strings.TrimSpace(cfg.Encoder)))
 	if explicit == "" || explicit == "auto" {
 		for _, family := range []EncoderFamily{EncoderNVENC, EncoderVideoToolbox, EncoderQSV, EncoderAMF, EncoderVAAPI} {
 			name := encoderName(cfg, family, codec)
-			if name == "" || !encoders[name] {
+			if name == "" || !encoders[name] || !familyUsable(family) {
 				continue
 			}
 			if depth == 10 && !encoderSupports10Bit(family, codec) {
@@ -79,6 +111,9 @@ func SelectEncoder(cfg config.Config, codec string, source *mediainfo.Info, enco
 	}
 	if !encoders[name] {
 		return EncoderChoice{Family: EncoderSoftware, Name: encoderName(cfg, EncoderSoftware, codec), BitDepth: depth, Reason: fmt.Sprintf("%s is not available in this FFmpeg build", name)}
+	}
+	if !familyUsable(explicit) {
+		return EncoderChoice{Family: EncoderSoftware, Name: encoderName(cfg, EncoderSoftware, codec), BitDepth: depth, Reason: fmt.Sprintf("%s is listed but the hardware probe failed", explicit)}
 	}
 	if depth == 10 && !encoderSupports10Bit(explicit, codec) {
 		return EncoderChoice{Family: EncoderSoftware, Name: encoderName(cfg, EncoderSoftware, codec), BitDepth: depth, Reason: fmt.Sprintf("%s is 8-bit only for %s", explicit, codec)}
@@ -180,8 +215,8 @@ func encoderSupports10Bit(family EncoderFamily, codec string) bool {
 }
 
 // encodeVideoArgs builds the family-specific video arguments and warnings.
-func encodeVideoArgs(cfg config.Config, source *mediainfo.Info, encoders map[string]bool) ([]string, []string, EncoderChoice) {
-	choice := SelectEncoder(cfg, cfg.VideoCodec, source, encoders)
+func encodeVideoArgs(cfg config.Config, source *mediainfo.Info, encoders map[string]bool, usable map[string]bool) ([]string, []string, EncoderChoice) {
+	choice := SelectEncoder(cfg, cfg.VideoCodec, source, encoders, usable)
 	var args []string
 	var warnings []string
 	if choice.Reason != "" {

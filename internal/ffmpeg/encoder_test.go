@@ -14,7 +14,7 @@ func TestSelectPrefersSoftwareForHDR10Bit(t *testing.T) {
 	cfg.VideoCodec = "h265"
 	cfg.Encoder = "auto"
 	source := &mediainfo.Info{HDR: true, Video: &mediainfo.Stream{BitDepth: 10}}
-	choice := SelectEncoder(cfg, "h265", source, map[string]bool{"hevc_qsv": true, "libx265": true})
+	choice := SelectEncoder(cfg, "h265", source, map[string]bool{"hevc_qsv": true, "libx265": true}, nil)
 	if choice.Family != EncoderSoftware || choice.Name != "libx265" {
 		t.Fatalf("%+v", choice)
 	}
@@ -25,7 +25,7 @@ func TestSelectUsesQSVFor8Bit(t *testing.T) {
 	cfg.Mode = config.ModeEncode
 	cfg.VideoCodec = "h264"
 	cfg.Encoder = "auto"
-	choice := SelectEncoder(cfg, "h264", nil, map[string]bool{"h264_qsv": true, "libx264": true})
+	choice := SelectEncoder(cfg, "h264", nil, map[string]bool{"h264_qsv": true, "libx264": true}, nil)
 	if choice.Family != EncoderQSV || choice.Name != "h264_qsv" {
 		t.Fatalf("%+v", choice)
 	}
@@ -36,7 +36,7 @@ func TestSelectExplicitMissingFallsBack(t *testing.T) {
 	cfg.Mode = config.ModeEncode
 	cfg.VideoCodec = "h264"
 	cfg.Encoder = "nvenc"
-	choice := SelectEncoder(cfg, "h264", nil, map[string]bool{"libx264": true})
+	choice := SelectEncoder(cfg, "h264", nil, map[string]bool{"libx264": true}, nil)
 	if choice.Family != EncoderSoftware || choice.Reason == "" {
 		t.Fatalf("%+v", choice)
 	}

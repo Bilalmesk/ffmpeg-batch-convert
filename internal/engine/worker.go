@@ -79,7 +79,7 @@ func (m *Manager) runConvert(ctx context.Context, run *Run, job *Job) {
 	hashFiles := hashingRequired(cfg)
 
 	if cfg.DryRun {
-		build := ffmpeg.Build(ffmpeg.BuildRequest{Cfg: cfg, Input: job.Input, Output: job.Output, Info: info, Encoders: m.encoderMap(ctx)})
+		build := ffmpeg.Build(ffmpeg.BuildRequest{Cfg: cfg, Input: job.Input, Output: job.Output, Info: info, Encoders: m.encoderMap(ctx), Usable: m.usableMap(ctx)})
 		now := time.Now()
 		m.setJob(run, job, "job.planned", func() {
 			job.Status = StatusPlanned
@@ -145,7 +145,7 @@ func (m *Manager) runConvert(ctx context.Context, run *Run, job *Job) {
 		totalMs = info.DurationMs
 	}
 	encoders := m.encoderMap(ctx)
-	build := ffmpeg.Build(ffmpeg.BuildRequest{Cfg: cfg, Input: job.Input, Output: temp, Info: info, Encoders: encoders})
+	build := ffmpeg.Build(ffmpeg.BuildRequest{Cfg: cfg, Input: job.Input, Output: temp, Info: info, Encoders: encoders, Usable: m.usableMap(ctx)})
 	hardwareFamily := build.EncoderFamily
 	hardware := hardwareFamily != "" && hardwareFamily != ffmpeg.EncoderSoftware
 	var firstErr error
@@ -159,7 +159,7 @@ func (m *Manager) runConvert(ctx context.Context, run *Run, job *Job) {
 			fallback := cfg
 			fallback.Encoder = "software"
 			attemptCfg = fallback
-			build = ffmpeg.Build(ffmpeg.BuildRequest{Cfg: fallback, Input: job.Input, Output: temp, Info: info, Encoders: encoders})
+			build = ffmpeg.Build(ffmpeg.BuildRequest{Cfg: fallback, Input: job.Input, Output: temp, Info: info, Encoders: encoders, Usable: m.usableMap(ctx)})
 			warning := fmt.Sprintf("hardware encoder %s failed: %v; retrying with software", hardwareFamily, firstErr)
 			m.setJob(run, job, "job.updated", func() {
 				job.Warnings = append(job.Warnings, warning)
@@ -171,6 +171,7 @@ func (m *Manager) runConvert(ctx context.Context, run *Run, job *Job) {
 		m.setJob(run, job, "job.updated", func() {
 			job.Command = displayCmd
 			job.ExecutedCommand = build.Command
+			job.Warnings = append(job.Warnings, build.Warnings...)
 			job.Progress = 0
 			job.Stage = "converting"
 		})

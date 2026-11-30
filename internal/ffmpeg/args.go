@@ -17,6 +17,7 @@ type BuildRequest struct {
 	Output   string
 	Info     *mediainfo.Info
 	Encoders map[string]bool
+	Usable   map[string]bool
 }
 
 // BuildResult carries the argv plus non-fatal compatibility notes.
@@ -67,7 +68,7 @@ func Build(req BuildRequest) BuildResult {
 	case config.ModeRemux:
 		args = append(args, "-c:v", "copy")
 	case config.ModeEncode, config.ModeRename:
-		encodeArgs, encodeWarnings, choice := encodeVideoArgs(cfg, info, req.Encoders)
+		encodeArgs, encodeWarnings, choice := encodeVideoArgs(cfg, info, req.Encoders, req.Usable)
 		args = append(args, encodeArgs...)
 		res.Warnings = append(res.Warnings, encodeWarnings...)
 		res.EncoderFamily = choice.Family

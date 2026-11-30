@@ -57,6 +57,7 @@ func (s *Studio) executeWorkflow(item *state.WorkItem) {
 	if encoderErr != nil {
 		s.opts.Logf("warn", "encoder detection failed; using software: "+encoderErr.Error())
 	}
+	usable := ffmpeg.ProbeUsable(runCtx, s.opts.Tool, encoders)
 	opts := workflow.Options{
 		Input:     req.Input,
 		OutputDir: req.OutputDir,
@@ -66,6 +67,7 @@ func (s *Studio) executeWorkflow(item *state.WorkItem) {
 		ToolPaths: cfg.Tools,
 		FFmpeg:    s.opts.Tool,
 		Encoders:  encoders,
+		Usable:    usable,
 		RunID:     id,
 		Log: func(level, message string) {
 			s.appendWorkflowLog(run, level, message)
