@@ -96,13 +96,14 @@ growth. A hardware run that fails or verifies badly is retried once in software.
 
 `internal/tune` implements `ffbatch tune`. It probes the input, computes evenly
 spaced sample positions (or one whole-file sample for short files), and extracts
-each as a stream-copy MKV so HDR metadata, bit depth and rotation survive. The
-trim start offsets the requested windows; a frame cap bounds each window even
-when the preceding keyframe is far away, and the probed duration (not the
-requested one) feeds the estimate. A binary search over the codec's CRF range
-runs `ffmpeg.Build` on every sample with the same encoder/HDR policy as the full
-encode, then scores each candidate with `quality.Measure`. The candidate score
-is the minimum across samples.
+each as a stream-copy MKV so HDR metadata, bit depth and rotation survive. Each
+window snaps to the nearest source keyframe within a 30-second probe, the trim
+start constrains the search range, repeated keyframes are merged, a frame cap
+bounds the window, and the probed duration (not the requested one) feeds the
+estimate. A binary search over the codec's CRF range runs `ffmpeg.Build` on
+every sample with the same encoder/HDR policy as the full encode, then scores
+each candidate with `quality.Measure`. The candidate score is the minimum across
+samples.
 
 `quality.Request.ReferenceFilter` applies the tonemap/pad chain to the reference
 side, so an SDR candidate is scored against a tonemapped reference instead of a

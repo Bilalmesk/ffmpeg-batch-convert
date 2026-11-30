@@ -456,14 +456,16 @@ ffbatch tune "D:\Archive\movie.mkv" --search-only --json
 It extracts 3 × 8-second samples (or one whole-file sample for short inputs) by
 stream copy (so HDR metadata, bit depth and rotation are preserved), encodes
 each CRF candidate with the same encoder/HDR policy as the full run, and
-measures the candidate against its sample. Stream copy starts at the keyframe at
-or before each requested position and caps the
-window to the requested frame count; the report's `startMs` is the requested
-source position and its duration is the probed clip duration, not the requested
-duration, for size estimates. The candidate score is the minimum across samples; a binary search walks the codec's practical CRF range
-(H.264 16–36, H.265 18–38, AV1 20–50). Default targets are VMAF 93, SSIM 0.95
-and PSNR 40. `--min`, `--samples` (1–10), `--sample-seconds` (1–60),
-`--min-crf`/`--max-crf` and `--threads` tune the search.
+measures the candidate against its sample. Stream copy starts at the nearest
+source keyframe within a 30-second window and caps the window to the requested
+frame count; windows that resolve to the same keyframe are merged. The report's
+`startMs` is the keyframe where the clip actually starts, and its duration is
+the probed clip duration, not the requested duration, for size estimates. The
+candidate score is the minimum across samples; a binary search walks the codec's
+practical CRF range (H.264 16–36, H.265 18–38, AV1 20–50). Default targets are
+VMAF 93, SSIM 0.95 and PSNR 40. `--min`, `--samples` (1–10),
+`--sample-seconds` (1–60), `--min-crf`/`--max-crf` (1–63) and `--threads` tune
+the search.
 
 Unless `--search-only` is set, the chosen CRF is handed to the normal engine, so
 verification, atomic commit, overwrite rules, reports, `--delete-source`,

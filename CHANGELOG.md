@@ -21,8 +21,9 @@ All notable changes to this project are documented here. The format follows
 - Hardware latch: a failed hardware sample retries in software, the search
   re-measures every candidate on software and the full encode is pinned to
   `encoder=software`; the report records `latched` and a warning.
-- Samples honour trimming, use one whole-file sample for short inputs, are
-  frame-capped to the requested window, and report their probed duration.
+- Samples honour trimming, snap to nearby keyframes, merge repeated windows,
+  use one whole-file sample for short inputs, are frame-capped to the requested
+  window, and report their actual keyframe start and probed duration.
 - `--keep-samples` preserves the temporary clips and their paths in the report.
 
 ### Changed
