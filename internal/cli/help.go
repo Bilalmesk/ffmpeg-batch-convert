@@ -15,6 +15,7 @@ Commands:
   probe      Inspect streams, duration and size of one file
   analyze    Deep media report with warnings and recommendations
   sheet      Build a contact-sheet image from one file
+  tune       Search CRF against a quality target, then encode
   serve      Open the local web dashboard
   doctor     Verify FFmpeg, encoders, config and output folders
   verify     Check outputs against a report manifest (size + SHA-256)
@@ -210,6 +211,31 @@ Flags:
 
 Example:
   ffbatch sheet movie.mkv --out movie-sheet.jpg --columns 5 --rows 5
+`
+
+const tuneUsage = `Search CRF against a quality target, then encode the file safely.
+
+Usage:
+  ffbatch tune [flags] <file>
+
+Search flags:
+  --metric vmaf|ssim|psnr  Quality metric (default: vmaf)
+  --min SCORE              Target (default: 93 VMAF, 0.95 SSIM, 40 PSNR)
+  --samples N              Sample clips (default: 3, max 10)
+  --sample-seconds N       Seconds per sample (default: 8, max 60)
+  --min-crf N              Search lower bound
+  --max-crf N              Search upper bound
+  --threads N              VMAF threads
+  --search-only            Do not encode the full file
+  --keep-samples           Keep the sample folder
+
+Encoding flags are the normal convert flags: --output, --format, --codec,
+--preset, --encoder, --bit-depth, --hdr-mode, --tonemap, --audio,
+--audio-channels, --overwrite, --workers, --report, --json.
+
+Examples:
+  ffbatch tune movie.mkv --search-only --json
+  ffbatch tune movie.mkv --codec h265 --min 93 --output D:\Archive
 `
 
 const serveUsage = `Start the local FFmpeg dashboard.

@@ -64,6 +64,9 @@ type convertOptions struct {
 	evenDimensions  bool
 	json            bool
 	quiet           bool
+	// silent consumes engine events without rendering them. It backs the
+	// combined JSON document written by tune, which must stay valid JSON.
+	silent bool
 }
 
 func registerConvertFlags(fs *flag.FlagSet, opts *convertOptions) {
@@ -258,11 +261,16 @@ func cmdConvert(args []string, style term.Style) int {
 }
 
 func runBatch(cfg config.Config, configPath string, paths []string, opts *convertOptions, style term.Style) int {
+	code, _ := runBatchWithResult(cfg, configPath, paths, opts, style)
+	return code
+}
+
+func runBatchWithResult(cfg config.Config, configPath string, paths []string, opts *convertOptions, style term.Style) (int, *engine.RunSnapshot) {
 	tool, err := ffmpeg.Locate(cfg.FFmpegPath, cfg.FFprobePath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s %v\n", style.Red("error:"), err)
 		fmt.Fprintf(os.Stderr, "%s Install FFmpeg with: winget install Gyan.FFmpeg\n", style.Dim("hint:"))
-		return 3
+		return 3, nil
 	}
 
 	manager := engine.NewManager(tool)
@@ -272,7 +280,7 @@ func runBatch(cfg config.Config, configPath string, paths []string, opts *conver
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if !opts.json && !opts.quiet {
+	if !opts.json && !opts.quiet && !opts.silent {
 		fmt.Printf("%s %s  %s\n", style.Bold("FFBatch"), version.Short(),
 			style.Dim("· "+title(string(cfg.Mode))+" · "+strings.ToUpper(cfg.Format)))
 		fmt.Printf("  %s %s\n", style.Dim("source "), displayPaths(paths))
@@ -285,17 +293,18 @@ func runBatch(cfg config.Config, configPath string, paths []string, opts *conver
 			writeJSON(map[string]any{"type": "error", "message": err.Error()})
 		}
 		fmt.Fprintf(os.Stderr, "%s %v\n", style.Red("error:"), err)
-		return 2
+		return 2, nil
 	}
 
 	renderer := &renderer{
 		style:   style,
 		json:    opts.json,
 		quiet:   opts.quiet,
+		silent:  opts.silent,
 		total:   snapshot.Total,
 		workers: cfg.Workers,
 	}
-	if !opts.json && !opts.quiet {
+	if !opts.json && !opts.quiet && !opts.silent {
 		printRunHeader(snapshot, style)
 	}
 
@@ -308,7 +317,7 @@ func runBatch(cfg config.Config, configPath string, paths []string, opts *conver
 			fmt.Printf("  %s %s\n\n", style.Dim("report"), opts.reportPath)
 		}
 	}
-	return code
+	return code, renderer.final
 }
 
 func rendererExitCode(snapshot *engine.RunSnapshot) int {
@@ -340,6 +349,8 @@ type renderer struct {
 	total   int
 	workers int
 	inline  bool
+	silent  bool
+	final   *engine.RunSnapshot
 }
 
 func (r *renderer) consume(manager *engine.Manager, runID string, events <-chan engine.Event) int {
@@ -353,10 +364,12 @@ loop:
 			if event.Run != nil && event.Run.ID != runID {
 				continue
 			}
-			if r.json {
-				writeJSON(event)
-			} else {
-				r.printEvent(event)
+			if !r.silent {
+				if r.json {
+					writeJSON(event)
+				} else {
+					r.printEvent(event)
+				}
 			}
 			if event.Type == "run.finished" {
 				final = r.snapshotOr(manager, runID, event)
@@ -378,7 +391,8 @@ loop:
 	if final == nil {
 		return 1
 	}
-	if !r.json {
+	r.final = final
+	if !r.json && !r.silent {
 		r.clearInline()
 		r.printSummary(final)
 	}
