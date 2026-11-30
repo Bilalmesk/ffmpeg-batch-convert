@@ -116,6 +116,13 @@ func registerConvertFlags(fs *flag.FlagSet, opts *convertOptions) {
 }
 
 func resolveConvertOptions(fs *flag.FlagSet, opts *convertOptions) (config.Config, string, error) {
+	return resolveConvertOptionsInMode(fs, opts, "")
+}
+
+// resolveConvertOptionsInMode resolves flags and forces the mode before
+// validation. Tune needs this because encode-only settings such as hdrMode are
+// rejected while the config is still in its default remux mode.
+func resolveConvertOptionsInMode(fs *flag.FlagSet, opts *convertOptions, force config.Mode) (config.Config, string, error) {
 	cfg, configPath, err := loadConfig(opts.configPath)
 	if err != nil {
 		return config.Config{}, configPath, err
@@ -236,6 +243,9 @@ func resolveConvertOptions(fs *flag.FlagSet, opts *convertOptions) (config.Confi
 	}
 	if seen["ffprobe"] {
 		cfg.FFprobePath = opts.ffprobePath
+	}
+	if force != "" {
+		cfg.Mode = force
 	}
 	cfg.Normalize()
 	if err := cfg.Validate(); err != nil {

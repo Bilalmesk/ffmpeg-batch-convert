@@ -53,18 +53,12 @@ func cmdTune(args []string, style term.Style) int {
 	if seen["crf"] {
 		fmt.Fprintf(os.Stderr, "%s --crf is chosen by the search and will be ignored\n", style.Yellow("note:"))
 	}
-	cfg, configPath, err := resolveConvertOptions(fs, &opts.convertOptions)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "%s %v\n", style.Red("error:"), err)
-		return 2
-	}
-	if seen["mode"] && cfg.Mode != config.ModeEncode {
+	if seen["mode"] && !strings.EqualFold(strings.TrimSpace(opts.mode), string(config.ModeEncode)) {
 		fmt.Fprintf(os.Stderr, "%s tune always uses encode mode\n", style.Red("error:"))
 		return 2
 	}
-	cfg.Mode = config.ModeEncode
-	cfg.Normalize()
-	if err := cfg.Validate(); err != nil {
+	cfg, configPath, err := resolveConvertOptionsInMode(fs, &opts.convertOptions, config.ModeEncode)
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s %v\n", style.Red("error:"), err)
 		return 2
 	}

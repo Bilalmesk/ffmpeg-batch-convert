@@ -58,6 +58,7 @@ func TestTuneSearchOnlyJSON(t *testing.T) {
 		"--metric", "ssim", "--min", "0.5",
 		"--samples", "1", "--sample-seconds", "1",
 		"--codec", "h264", "--preset", "ultrafast", "--encoder", "software",
+		"--hdr-mode", "tonemap", "--tonemap", "hable",
 		"--config", filepath.Join(dir, "ffbatch.json"),
 	})
 	if code != 0 {
