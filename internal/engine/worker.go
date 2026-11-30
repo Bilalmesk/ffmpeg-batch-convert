@@ -208,6 +208,9 @@ func (m *Manager) runConvert(ctx context.Context, run *Run, job *Job) {
 			firstErr = runErr
 			continue
 		}
+		if attempt == 2 && firstErr != nil {
+			runErr = fallbackFailure(firstErr, runErr)
+		}
 		m.failJob(run, job, runErr)
 		return
 	}
@@ -435,6 +438,10 @@ func (m *Manager) runRename(ctx context.Context, run *Run, job *Job) {
 		message += " · verified"
 	}
 	m.log(run, "info", message)
+}
+
+func fallbackFailure(first, second error) error {
+	return fmt.Errorf("%v; software retry also failed: %w", first, second)
 }
 
 func (m *Manager) updateProgress(run *Run, job *Job, progress ffmpeg.Progress) {

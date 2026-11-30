@@ -21,7 +21,6 @@ cmd/ffbatch/main.go      go-install entry point
              │    └── units
              ├── analysis
              ├── sheet
-             ├── doctor
              ├── watch
              │    └── engine
              ├── state

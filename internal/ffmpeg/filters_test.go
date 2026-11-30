@@ -32,7 +32,7 @@ func TestPreserveTenBit(t *testing.T) {
 	src := &mediainfo.Info{HDR: true, Video: &mediainfo.Stream{Width: 1920, Height: 1080, BitDepth: 10, ColorTransfer: "smpte2084", ColorPrimaries: "bt2020", ColorSpace: "bt2020nc"}}
 	build := Build(BuildRequest{Cfg: cfg, Input: "in.mkv", Output: "out.mp4", Info: src, Encoders: map[string]bool{"libx265": true}})
 	joined := strings.Join(build.Args, " ")
-	if !strings.Contains(joined, "-pix_fmt p010le") || !strings.Contains(joined, "-color_trc smpte2084") || strings.Contains(joined, "tonemap=") {
+	if !strings.Contains(joined, "-pix_fmt yuv420p10le") || !strings.Contains(joined, "-color_trc smpte2084") || strings.Contains(joined, "tonemap=") {
 		t.Fatalf("preserve args: %s", joined)
 	}
 }
@@ -45,6 +45,17 @@ func TestDownmixForcesAAC(t *testing.T) {
 	joined := strings.Join(build.Args, " ")
 	if !strings.Contains(joined, "-c:a aac") || !strings.Contains(joined, "-ac 2") {
 		t.Fatalf("downmix args: %s", joined)
+	}
+}
+
+func TestOddDimensionsWarningWhenPaddingDisabled(t *testing.T) {
+	cfg := config.Default()
+	cfg.Mode = config.ModeEncode
+	cfg.EvenDimensions = false
+	src := &mediainfo.Info{Video: &mediainfo.Stream{Width: 1919, Height: 1081, Codec: "h264", BitDepth: 8}}
+	build := Build(BuildRequest{Cfg: cfg, Input: "in.mkv", Output: "out.mp4", Info: src, Encoders: map[string]bool{"libx264": true}})
+	if !strings.Contains(strings.Join(build.Warnings, " "), "evenDimensions disabled") {
+		t.Fatalf("warnings: %v", build.Warnings)
 	}
 }
 

@@ -141,8 +141,12 @@ func Build(req BuildRequest) BuildResult {
 		if info != nil && info.HDR && policy.HDRMode == "tonemap" {
 			res.Warnings = append(res.Warnings, "HDR source tonemapped to SDR (bt709)")
 		}
-		if info != nil && info.Video != nil && cfg.EvenDimensions && (info.Video.Width%2 != 0 || info.Video.Height%2 != 0) {
-			res.Warnings = append(res.Warnings, fmt.Sprintf("odd source dimensions %dx%d padded to even", info.Video.Width, info.Video.Height))
+		if info != nil && info.Video != nil && (info.Video.Width%2 != 0 || info.Video.Height%2 != 0) {
+			if cfg.EvenDimensions {
+				res.Warnings = append(res.Warnings, fmt.Sprintf("odd source dimensions %dx%d padded to even", info.Video.Width, info.Video.Height))
+			} else {
+				res.Warnings = append(res.Warnings, fmt.Sprintf("odd source dimensions %dx%d with evenDimensions disabled; yuv420p encoding may fail", info.Video.Width, info.Video.Height))
+			}
 		}
 	}
 

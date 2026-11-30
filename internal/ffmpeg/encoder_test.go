@@ -66,9 +66,9 @@ func TestEncoderArgvFamilies(t *testing.T) {
 		want   []string
 	}{
 		{"qsv", "h264_qsv", []string{"-c:v h264_qsv", "-global_quality 22", "-pix_fmt nv12"}},
-		{"nvenc", "h264_nvenc", []string{"-c:v h264_nvenc", "-preset p5", "-cq 22", "-pix_fmt yuv420p"}},
+		{"nvenc", "h264_nvenc", []string{"-c:v h264_nvenc", "-preset p5", "-cq 22", "-pix_fmt nv12"}},
 		{"amf", "h264_amf", []string{"-c:v h264_amf", "-rc cqp", "-qp_i 22"}},
-		{"vaapi", "h264_vaapi", []string{"-c:v h264_vaapi", "-rc_mode CQP", "-qp 22"}},
+		{"vaapi", "h264_vaapi", []string{"-vaapi_device /dev/dri/renderD128", "-c:v h264_vaapi", "-rc_mode CQP", "-qp 22"}},
 		{"videotoolbox", "h264_videotoolbox", []string{"-c:v h264_videotoolbox", "-q:v 78"}},
 	}
 	for _, tc := range cases {

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +13,14 @@ import (
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/config"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/ffmpeg"
 )
+
+func TestFallbackFailureKeepsBothErrors(t *testing.T) {
+	err := fallbackFailure(errors.New("hardware boom"), errors.New("software boom"))
+	message := err.Error()
+	if !strings.Contains(message, "hardware boom") || !strings.Contains(message, "software boom") {
+		t.Fatalf("%s", message)
+	}
+}
 
 func TestHardwareFailureFallsBackToSoftware(t *testing.T) {
 	cfg := config.Default()

@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/config"
@@ -14,6 +15,8 @@ import (
 
 // EncoderFamily is a hardware or software encoding backend.
 type EncoderFamily string
+
+const vaapiDevice = "/dev/dri/renderD128"
 
 const (
 	EncoderSoftware     EncoderFamily = "software"
@@ -59,6 +62,8 @@ func ResolveBitDepth(cfg config.Config, source *mediainfo.Info, codec string) in
 // encoder is not proof that the driver and device exist.
 func ProbeUsable(ctx context.Context, tool Tool, encoders map[string]bool) map[string]bool {
 	usable := map[string]bool{}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
 	for family := range HardwareFamilies(encoders) {
 		encoder := map[string]string{
 			"nvenc": "h264_nvenc", "qsv": "h264_qsv", "amf": "h264_amf",
@@ -67,16 +72,28 @@ func ProbeUsable(ctx context.Context, tool Tool, encoders map[string]bool) map[s
 		if !encoders[encoder] {
 			continue
 		}
-		probeCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
-		cmd := exec.CommandContext(probeCtx, tool.FFmpeg,
-			"-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=0.1",
-			"-c:v", encoder, "-f", "null", "-")
-		err := cmd.Run()
-		cancel()
-		if err == nil {
-			usable[family] = true
-		}
+		wg.Add(1)
+		go func(family, encoder string) {
+			defer wg.Done()
+			probeCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+			args := []string{"-hide_banner", "-loglevel", "error"}
+			if family == "vaapi" {
+				args = append(args, "-vaapi_device", vaapiDevice, "-f", "lavfi", "-i", "color=c=black:s=64x64:d=0.1", "-vf", "format=nv12,hwupload")
+			} else {
+				args = append(args, "-f", "lavfi", "-i", "color=c=black:s=64x64:d=0.1")
+			}
+			args = append(args, "-c:v", encoder, "-f", "null", "-")
+			cmd := exec.CommandContext(probeCtx, tool.FFmpeg, args...)
+			err := cmd.Run()
+			cancel()
+			if err == nil {
+				mu.Lock()
+				usable[family] = true
+				mu.Unlock()
+			}
+		}(family, encoder)
 	}
+	wg.Wait()
 	return usable
 }
 
@@ -248,7 +265,7 @@ func encodeVideoArgs(cfg config.Config, source *mediainfo.Info, encoders map[str
 	case EncoderAMF:
 		args = append(args, "-quality", amfQuality(cfg.Preset), "-rc", "cqp", "-qp_i", strconv.Itoa(cfg.CRF), "-qp_p", strconv.Itoa(cfg.CRF))
 	case EncoderVAAPI:
-		args = append(args, "-rc_mode", "CQP", "-qp", strconv.Itoa(cfg.CRF))
+		args = append(args, "-vaapi_device", vaapiDevice, "-rc_mode", "CQP", "-qp", strconv.Itoa(cfg.CRF))
 	case EncoderVideoToolbox:
 		quality := 100 - cfg.CRF
 		if quality < 1 {
@@ -280,14 +297,14 @@ func outputPixFmt(family EncoderFamily, depth int) string {
 	switch family {
 	case EncoderQSV:
 		return "nv12"
-	case EncoderVAAPI, EncoderAMF, EncoderVideoToolbox:
+	case EncoderVAAPI, EncoderAMF, EncoderVideoToolbox, EncoderNVENC:
 		if depth == 10 {
 			return "p010le"
 		}
 		return "nv12"
 	default:
 		if depth == 10 {
-			return "p010le"
+			return "yuv420p10le"
 		}
 		return "yuv420p"
 	}
