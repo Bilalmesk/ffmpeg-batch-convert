@@ -14,6 +14,7 @@ Commands:
   scan       List convertible files in a folder
   probe      Inspect streams, duration and size of one file
   analyze    Deep media report with warnings and recommendations
+  sheet      Build a contact-sheet image from one file
   serve      Open the local web dashboard
   doctor     Verify FFmpeg, encoders, config and output folders
   verify     Check outputs against a report manifest (size + SHA-256)
@@ -188,6 +189,27 @@ Flags:
 
 Example:
   ffbatch analyze recording.mkv --json
+`
+
+const sheetUsage = `Build one contact-sheet image from a media file.
+
+Usage:
+  ffbatch sheet [flags] <file> --out sheet.jpg
+
+Flags:
+  --out FILE           Output image (jpg/png)
+  --interval SECONDS   Sampling interval; 0 spans the whole file (default: 0)
+  --columns N          Grid columns (default: 4)
+  --rows N             Grid rows (default: 4)
+  --width PX           Thumbnail width (default: 320)
+  --force              Replace an existing image
+  --dry-run            Print the FFmpeg command
+  --json               Machine-readable result
+  --config FILE        Use a specific ffbatch.json
+  --no-color           Disable ANSI colours
+
+Example:
+  ffbatch sheet movie.mkv --out movie-sheet.jpg --columns 5 --rows 5
 `
 
 const serveUsage = `Start the local FFmpeg dashboard.

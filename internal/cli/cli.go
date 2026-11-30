@@ -52,6 +52,8 @@ func Run(args []string) int {
 		return cmdProbe(rest, style)
 	case "analyze":
 		return cmdAnalyze(rest, style)
+	case "sheet":
+		return cmdSheet(rest, style)
 	case "serve", "ui", "web":
 		return cmdServe(rest, style)
 	case "doctor", "check":
@@ -201,6 +203,8 @@ func printCommandHelp(command string, style term.Style) int {
 		fmt.Print(probeUsage)
 	case "analyze":
 		fmt.Print(analyzeUsage)
+	case "sheet":
+		fmt.Print(sheetUsage)
 	case "serve", "ui", "web":
 		fmt.Print(serveUsage)
 	case "doctor", "check":
