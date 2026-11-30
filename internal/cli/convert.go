@@ -22,41 +22,48 @@ import (
 )
 
 type convertOptions struct {
-	configPath  string
-	mode        string
-	recipe      string
-	format      string
-	output      string
-	extensions  string
-	workers     int
-	crf         int
-	preset      string
-	codec       string
-	av1Encoder  string
-	audio       string
-	audioRate   string
-	audioTracks string
-	audioLang   string
-	subtitles   string
-	trimStart   string
-	trimEnd     string
-	overwrite   string
-	aspect      string
-	archiveDir  string
-	logPath     string
-	reportPath  string
-	ffmpegPath  string
-	ffprobePath string
+	configPath    string
+	mode          string
+	recipe        string
+	format        string
+	output        string
+	extensions    string
+	workers       int
+	crf           int
+	preset        string
+	codec         string
+	av1Encoder    string
+	encoder       string
+	bitDepth      string
+	hdrMode       string
+	toneMap       string
+	audioChannels string
+	audio         string
+	audioRate     string
+	audioTracks   string
+	audioLang     string
+	subtitles     string
+	trimStart     string
+	trimEnd       string
+	overwrite     string
+	aspect        string
+	archiveDir    string
+	logPath       string
+	reportPath    string
+	ffmpegPath    string
+	ffprobePath   string
 
-	recursive    bool
-	deleteSource bool
-	verifyOutput bool
-	hashFiles    bool
-	dryRun       bool
-	faststart    bool
-	genpts       bool
-	json         bool
-	quiet        bool
+	recursive       bool
+	deleteSource    bool
+	verifyOutput    bool
+	hashFiles       bool
+	dryRun          bool
+	faststart       bool
+	genpts          bool
+	encoderFallback bool
+	evenDimensions  bool
+	json            bool
+	quiet           bool
 }
 
 func registerConvertFlags(fs *flag.FlagSet, opts *convertOptions) {
@@ -73,6 +80,11 @@ func registerConvertFlags(fs *flag.FlagSet, opts *convertOptions) {
 	fs.StringVar(&opts.preset, "preset", "", "")
 	fs.StringVar(&opts.codec, "codec", "", "")
 	fs.StringVar(&opts.av1Encoder, "av1-encoder", "", "")
+	fs.StringVar(&opts.encoder, "encoder", "", "")
+	fs.StringVar(&opts.bitDepth, "bit-depth", "", "")
+	fs.StringVar(&opts.hdrMode, "hdr-mode", "", "")
+	fs.StringVar(&opts.toneMap, "tonemap", "", "")
+	fs.StringVar(&opts.audioChannels, "audio-channels", "", "")
 	fs.StringVar(&opts.audio, "audio", "", "")
 	fs.StringVar(&opts.audioRate, "audio-bitrate", "", "")
 	fs.StringVar(&opts.audioTracks, "audio-tracks", "", "")
@@ -94,6 +106,8 @@ func registerConvertFlags(fs *flag.FlagSet, opts *convertOptions) {
 	fs.BoolVar(&opts.dryRun, "dry-run", false, "")
 	fs.BoolVar(&opts.faststart, "faststart", false, "")
 	fs.BoolVar(&opts.genpts, "genpts", false, "")
+	fs.BoolVar(&opts.encoderFallback, "encoder-fallback", false, "")
+	fs.BoolVar(&opts.evenDimensions, "even-dimensions", false, "")
 	fs.BoolVar(&opts.json, "json", false, "")
 	fs.BoolVar(&opts.quiet, "quiet", false, "")
 }
@@ -138,6 +152,27 @@ func resolveConvertOptions(fs *flag.FlagSet, opts *convertOptions) (config.Confi
 	}
 	if seen["av1-encoder"] {
 		cfg.AV1Encoder = opts.av1Encoder
+	}
+	if seen["encoder"] {
+		cfg.Encoder = opts.encoder
+	}
+	if seen["encoder-fallback"] {
+		cfg.EncoderFallback = opts.encoderFallback
+	}
+	if seen["bit-depth"] {
+		cfg.BitDepth = opts.bitDepth
+	}
+	if seen["hdr-mode"] {
+		cfg.HDRMode = opts.hdrMode
+	}
+	if seen["tonemap"] {
+		cfg.ToneMap = opts.toneMap
+	}
+	if seen["audio-channels"] {
+		cfg.AudioChannels = opts.audioChannels
+	}
+	if seen["even-dimensions"] {
+		cfg.EvenDimensions = opts.evenDimensions
 	}
 	if seen["audio"] {
 		cfg.AudioCodec = opts.audio

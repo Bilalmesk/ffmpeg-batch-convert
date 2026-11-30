@@ -52,6 +52,21 @@ var SupportedVideoCodecs = []string{"h264", "h265", "av1"}
 // SupportedAV1Encoders are the AV1 implementations exposed through FFmpeg.
 var SupportedAV1Encoders = []string{"svt", "aom", "rav1e"}
 
+// SupportedEncoders are the hardware families and software fallback.
+var SupportedEncoders = []string{"auto", "software", "nvenc", "qsv", "amf", "vaapi", "videotoolbox"}
+
+// SupportedBitDepths controls the encoded video depth.
+var SupportedBitDepths = []string{"auto", "8", "10"}
+
+// SupportedHDRModes controls HDR preservation or SDR tonemapping.
+var SupportedHDRModes = []string{"auto", "preserve", "tonemap"}
+
+// SupportedToneMaps are the FFmpeg tonemap operators.
+var SupportedToneMaps = []string{"hable", "mobius", "reinhard"}
+
+// SupportedAudioChannels controls optional downmixing.
+var SupportedAudioChannels = []string{"auto", "stereo", "mono"}
+
 // SupportedPresets mirrors the x264/x265 preset names.
 var SupportedPresets = []string{
 	"ultrafast", "superfast", "veryfast", "faster", "fast",
@@ -96,20 +111,27 @@ type Config struct {
 	HashFiles    bool `json:"hashFiles"`
 
 	// Container / stream options.
-	Faststart     bool   `json:"faststart"`
-	Aspect        string `json:"aspect"`
-	GenPTS        bool   `json:"genPts"`
-	VideoCodec    string `json:"videoCodec"`
-	AV1Encoder    string `json:"av1Encoder"`
-	CRF           int    `json:"crf"`
-	Preset        string `json:"preset"`
-	AudioCodec    string `json:"audioCodec"`
-	AudioRate     string `json:"audioBitrate"`
-	AudioTracks   string `json:"audioTracks"`
-	AudioLanguage string `json:"audioLanguage"`
-	Subtitle      string `json:"subtitleCodec"`
-	TrimStart     string `json:"trimStart"`
-	TrimEnd       string `json:"trimEnd"`
+	Faststart       bool   `json:"faststart"`
+	Aspect          string `json:"aspect"`
+	GenPTS          bool   `json:"genPts"`
+	VideoCodec      string `json:"videoCodec"`
+	AV1Encoder      string `json:"av1Encoder"`
+	Encoder         string `json:"encoder"`
+	EncoderFallback bool   `json:"encoderFallback"`
+	BitDepth        string `json:"bitDepth"`
+	HDRMode         string `json:"hdrMode"`
+	ToneMap         string `json:"toneMap"`
+	EvenDimensions  bool   `json:"evenDimensions"`
+	CRF             int    `json:"crf"`
+	Preset          string `json:"preset"`
+	AudioCodec      string `json:"audioCodec"`
+	AudioChannels   string `json:"audioChannels"`
+	AudioRate       string `json:"audioBitrate"`
+	AudioTracks     string `json:"audioTracks"`
+	AudioLanguage   string `json:"audioLanguage"`
+	Subtitle        string `json:"subtitleCodec"`
+	TrimStart       string `json:"trimStart"`
+	TrimEnd         string `json:"trimEnd"`
 
 	// Diagnostics.
 	LogFile string            `json:"logFile"`
@@ -120,26 +142,33 @@ type Config struct {
 // scripts: stream copy into MP4, skip existing outputs, never delete sources.
 func Default() Config {
 	return Config{
-		FFmpegPath:   "ffmpeg",
-		FFprobePath:  "ffprobe",
-		Mode:         ModeRemux,
-		Recursive:    false,
-		Extensions:   DefaultExtensions(),
-		Format:       "mp4",
-		Overwrite:    OverwriteSkip,
-		Workers:      defaultWorkers(),
-		VerifyOutput: true,
-		Faststart:    true,
-		Aspect:       "",
-		GenPTS:       true,
-		VideoCodec:   "h264",
-		AV1Encoder:   "svt",
-		CRF:          22,
-		Preset:       "fast",
-		AudioCodec:   "copy",
-		AudioRate:    "192k",
-		AudioTracks:  "all",
-		Subtitle:     "auto",
+		FFmpegPath:      "ffmpeg",
+		FFprobePath:     "ffprobe",
+		Mode:            ModeRemux,
+		Recursive:       false,
+		Extensions:      DefaultExtensions(),
+		Format:          "mp4",
+		Overwrite:       OverwriteSkip,
+		Workers:         defaultWorkers(),
+		VerifyOutput:    true,
+		Faststart:       true,
+		Aspect:          "",
+		GenPTS:          true,
+		VideoCodec:      "h264",
+		AV1Encoder:      "svt",
+		Encoder:         "auto",
+		EncoderFallback: true,
+		BitDepth:        "auto",
+		HDRMode:         "auto",
+		ToneMap:         "hable",
+		EvenDimensions:  true,
+		CRF:             22,
+		Preset:          "fast",
+		AudioCodec:      "copy",
+		AudioChannels:   "auto",
+		AudioRate:       "192k",
+		AudioTracks:     "all",
+		Subtitle:        "auto",
 	}
 }
 
@@ -164,6 +193,11 @@ func (c *Config) Normalize() {
 		c.VideoCodec = "h265"
 	}
 	c.AV1Encoder = strings.ToLower(strings.TrimSpace(c.AV1Encoder))
+	c.Encoder = strings.ToLower(strings.TrimSpace(c.Encoder))
+	c.BitDepth = strings.ToLower(strings.TrimSpace(c.BitDepth))
+	c.HDRMode = strings.ToLower(strings.TrimSpace(c.HDRMode))
+	c.ToneMap = strings.ToLower(strings.TrimSpace(c.ToneMap))
+	c.AudioChannels = strings.ToLower(strings.TrimSpace(c.AudioChannels))
 	c.Preset = strings.ToLower(strings.TrimSpace(c.Preset))
 	c.AudioCodec = strings.ToLower(strings.TrimSpace(c.AudioCodec))
 	c.AudioRate = strings.TrimSpace(c.AudioRate)
@@ -190,6 +224,21 @@ func (c *Config) Normalize() {
 	}
 	if c.AV1Encoder == "" {
 		c.AV1Encoder = "svt"
+	}
+	if c.Encoder == "" {
+		c.Encoder = "auto"
+	}
+	if c.BitDepth == "" {
+		c.BitDepth = "auto"
+	}
+	if c.HDRMode == "" {
+		c.HDRMode = "auto"
+	}
+	if c.ToneMap == "" {
+		c.ToneMap = "hable"
+	}
+	if c.AudioChannels == "" {
+		c.AudioChannels = "auto"
 	}
 	if c.Preset == "" {
 		c.Preset = "fast"
@@ -290,6 +339,38 @@ func (c Config) Validate() error {
 		}
 		if !contains(SupportedPresets, c.Preset) {
 			add("preset must be one of %s (got %q)", strings.Join(SupportedPresets, ", "), c.Preset)
+		}
+	}
+	if !contains(SupportedEncoders, c.Encoder) {
+		add("encoder must be one of %s (got %q)", strings.Join(SupportedEncoders, ", "), c.Encoder)
+	}
+	if !contains(SupportedBitDepths, c.BitDepth) {
+		add("bitDepth must be one of %s (got %q)", strings.Join(SupportedBitDepths, ", "), c.BitDepth)
+	}
+	if !contains(SupportedHDRModes, c.HDRMode) {
+		add("hdrMode must be one of %s (got %q)", strings.Join(SupportedHDRModes, ", "), c.HDRMode)
+	}
+	if !contains(SupportedToneMaps, c.ToneMap) {
+		add("toneMap must be one of %s (got %q)", strings.Join(SupportedToneMaps, ", "), c.ToneMap)
+	}
+	if !contains(SupportedAudioChannels, c.AudioChannels) {
+		add("audioChannels must be one of %s (got %q)", strings.Join(SupportedAudioChannels, ", "), c.AudioChannels)
+	}
+	if c.Mode == ModeEncode && c.HDRMode == "preserve" && c.BitDepth == "8" {
+		add("hdrMode preserve requires bitDepth auto or 10")
+	}
+	if c.Mode != ModeEncode {
+		if c.Encoder != "auto" && c.Encoder != "software" {
+			add("encoder is only used in encode mode")
+		}
+		if c.BitDepth != "auto" {
+			add("bitDepth is only used in encode mode")
+		}
+		if c.HDRMode != "auto" {
+			add("hdrMode is only used in encode mode")
+		}
+		if c.AudioChannels != "auto" {
+			add("audioChannels is only used in encode mode")
 		}
 	}
 	if !contains([]string{"copy", "aac", "opus", "none"}, c.AudioCodec) {

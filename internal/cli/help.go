@@ -75,6 +75,12 @@ Flags:
 Video:
   --codec h264|h265|av1            Encoder for encode mode (default: h264)
   --av1-encoder svt|aom|rav1e     AV1 implementation (default: svt)
+  --encoder auto|software|nvenc|qsv|amf|vaapi|videotoolbox
+  --encoder-fallback[=false]      Retry once in software if hardware fails (default: on)
+  --bit-depth auto|8|10           Encoded video depth (default: auto)
+  --hdr-mode auto|preserve|tonemap HDR policy (default: auto)
+  --tonemap hable|mobius|reinhard HDR-to-SDR operator (default: hable)
+  --even-dimensions[=false]       Pad odd sources to even dimensions (default: on)
   --crf N                      Quality, 0-51 (AV1: 0-63), lower is better (default: 22)
   --preset NAME                ultrafast ... veryslow (default: fast)
   --faststart[=false]          MP4 faststart index (default: on)
@@ -84,6 +90,7 @@ Video:
 Audio and subtitles:
   --audio copy|aac|opus|none   Audio handling (default: copy)
   --audio-bitrate RATE         Bitrate for AAC/Opus (default: 192k)
+  --audio-channels auto|stereo|mono Downmix encoded audio (default: auto)
   --audio-tracks MODE          all | first | preferred (default: all)
   --audio-lang CODE            Preferred ISO 639-2 language, e.g. ara, eng
   --subs auto|copy|mov_text|none
