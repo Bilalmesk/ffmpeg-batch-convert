@@ -12,17 +12,20 @@ import (
 
 // BuildRequest describes one conversion command.
 type BuildRequest struct {
-	Cfg    config.Config
-	Input  string
-	Output string
-	Info   *mediainfo.Info
+	Cfg      config.Config
+	Input    string
+	Output   string
+	Info     *mediainfo.Info
+	Encoders map[string]bool
 }
 
 // BuildResult carries the argv plus non-fatal compatibility notes.
 type BuildResult struct {
-	Args     []string
-	Warnings []string
-	Command  string
+	Args          []string
+	Warnings      []string
+	Command       string
+	EncoderFamily EncoderFamily
+	EncoderName   string
 }
 
 // Build assembles a deterministic FFmpeg argv for the configured mode.
@@ -64,9 +67,11 @@ func Build(req BuildRequest) BuildResult {
 	case config.ModeRemux:
 		args = append(args, "-c:v", "copy")
 	case config.ModeEncode, config.ModeRename:
-		encodeArgs, encodeWarnings := videoEncodeArgs(cfg)
+		encodeArgs, encodeWarnings, choice := encodeVideoArgs(cfg, info, req.Encoders)
 		args = append(args, encodeArgs...)
 		res.Warnings = append(res.Warnings, encodeWarnings...)
+		res.EncoderFamily = choice.Family
+		res.EncoderName = choice.Name
 	}
 
 	// ---- Audio ---------------------------------------------------------
