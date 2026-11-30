@@ -319,22 +319,35 @@
     },
   };
 
-  function switchView(view, { updateHash = true } = {}) {
+  function switchView(view, { updateHash = true, focus = false } = {}) {
     if (!VIEW_COPY[view]) view = "convert";
+    const changed = state.view !== view;
     state.view = view;
+    let activeButton = null;
     $$(".nav-item").forEach((button) => {
       const active = button.dataset.view === view;
       button.classList.toggle("is-active", active);
-      if (active) button.setAttribute("aria-current", "page");
-      else button.removeAttribute("aria-current");
+      if (active) {
+        activeButton = button;
+        button.setAttribute("aria-current", "page");
+      } else {
+        button.removeAttribute("aria-current");
+      }
     });
+    if (activeButton && activeButton.scrollIntoView) {
+      activeButton.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
     $$("[data-view-panel]").forEach((panel) => {
       panel.hidden = panel.dataset.viewPanel !== view;
     });
     $("#viewTitle").textContent = VIEW_COPY[view].title;
     $("#viewSubtitle").textContent = VIEW_COPY[view].subtitle;
+    if (focus && changed) {
+      const title = $("#viewTitle");
+      if (title) title.focus({ preventScroll: true });
+    }
     if (updateHash && location.hash !== `#/${view}`) {
-      history.replaceState(null, "", `#/${view}`);
+      history.pushState(null, "", `#/${view}`);
     }
     if (view === "queue") refreshQueue();
     if (view === "workflows") refreshWorkflows();
@@ -357,9 +370,15 @@
       applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
     });
     $$(".nav-item").forEach((button) => {
-      button.addEventListener("click", () => switchView(button.dataset.view));
+      button.addEventListener("click", () => switchView(button.dataset.view, { focus: true }));
     });
     $("#copyCommand").addEventListener("click", copyCommand);
+    document.addEventListener("input", (event) => {
+      if (event.target.closest("#main")) clearStartError();
+    });
+    document.addEventListener("change", (event) => {
+      if (event.target.closest("#main")) clearStartError();
+    });
     $("#activeRunLink").addEventListener("click", () => {
       if (!state.activeRun) return;
       state.currentRunID = state.activeRun.id;
@@ -368,9 +387,14 @@
     });
     const hash = (location.hash || "").replace(/^#\/?/, "");
     if (VIEW_COPY[hash]) switchView(hash, { updateHash: false });
+    else if (!hash) history.replaceState(null, "", "#/convert");
     window.addEventListener("hashchange", () => {
-      const next = (location.hash || "").replace(/^#\/?/, "");
-      if (VIEW_COPY[next] && next !== state.view) switchView(next, { updateHash: false });
+      const next = (location.hash || "").replace(/^#\/?/, "") || "convert";
+      if (VIEW_COPY[next] && next !== state.view) switchView(next, { updateHash: false, focus: true });
+    });
+    window.addEventListener("popstate", () => {
+      const next = (location.hash || "").replace(/^#\/?/, "") || "convert";
+      if (VIEW_COPY[next] && next !== state.view) switchView(next, { updateHash: false, focus: true });
     });
   }
 
@@ -566,6 +590,7 @@
 
   function scheduleConfigSync() {
     if (!state.config) return;
+    clearStartError();
     window.clearTimeout(state.configSyncTimer);
     state.configSyncTimer = window.setTimeout(async () => {
       try {
@@ -1025,10 +1050,27 @@
   // -------------------------------------------------------------------------
   // Start a batch
   // -------------------------------------------------------------------------
+  function showStartError(message) {
+    const target = $("#startError");
+    if (!target) return;
+    target.textContent = message || "The batch could not be started.";
+    target.hidden = false;
+    target.focus();
+  }
+
+  function clearStartError() {
+    const target = $("#startError");
+    if (!target) return;
+    target.hidden = true;
+    target.textContent = "";
+  }
+
   async function startBatch() {
     if (!state.config) return;
+    clearStartError();
     const dir = $("#sourcePath").value.trim();
     if (!dir) {
+      showStartError("Choose a source folder first.");
       toast("warn", "Choose a source folder", "Type a path or browse for one.");
       return;
     }
@@ -1036,8 +1078,26 @@
     if (state.scan && state.selected.size > 0 && state.selected.size < state.scan.files.length) {
       files = [...state.selected];
     }
-
     const button = $("#startBtn");
+    if (state.config.deleteSource) {
+      button.disabled = true;
+      const selected = state.scan ? scanSelection().selectedFiles.length : 0;
+      const scope = selected > 0
+        ? `${numberFormat.format(selected)} selected source ${selected === 1 ? "file" : "files"}`
+        : "every source file in this batch";
+      const ok = await askConfirm({
+        title: "Delete sources after this batch?",
+        body: `${scope} will be permanently deleted after each output passes verification. Archive instead if you want a recoverable copy.`,
+        okLabel: "Delete sources",
+        cancelLabel: "Keep sources",
+        danger: true,
+      });
+      if (!ok) {
+        button.disabled = false;
+        return;
+      }
+    }
+
     button.disabled = true;
     button.dataset.html = button.innerHTML;
     button.textContent = "Starting…";
@@ -1073,7 +1133,9 @@
       // the POST response is processed, and SSE events are authoritative.
       window.setTimeout(() => refreshRuns({ select: false }), 800);
     } catch (error) {
-      toast("bad", "Could not start", error.message);
+      const message = error && error.message ? error.message : String(error);
+      showStartError(message);
+      toast("bad", "Could not start", message);
     } finally {
       button.disabled = false;
       if (button.dataset.html) {
@@ -1386,6 +1448,7 @@
         button.type = "button";
         button.className = "link-btn";
         button.textContent = "Copy";
+        button.setAttribute("aria-label", `Copy ${label}`);
         button.addEventListener("click", async () => {
           try { await navigator.clipboard.writeText(value); toast("ok", "Copied", label); }
           catch { toast("bad", "Clipboard unavailable"); }
@@ -2597,8 +2660,22 @@
       retry.className = "btn btn-ghost";
       retry.type = "button";
       retry.textContent = "Retry";
+      retry.setAttribute("aria-label", `Retry ${item.title || workKindLabel(item.kind)}`);
       retry.addEventListener("click", () => queueAction(`/api/work/${encodeURIComponent(item.id)}/retry`, { method: "POST", body: {} }));
       actions.append(retry);
+    }
+    if (!queued && item.runId) {
+      const open = document.createElement("button");
+      open.className = "btn btn-ghost";
+      open.type = "button";
+      open.textContent = "Open";
+      open.setAttribute("aria-label", `Open run for ${item.title || workKindLabel(item.kind)}`);
+      open.addEventListener("click", async () => {
+        switchView("runs");
+        state.currentRunID = item.runId;
+        await selectRun(item.runId);
+      });
+      actions.append(open);
     }
     row.append(position, main, actions);
     return row;
@@ -2655,6 +2732,7 @@
         button.type = "button";
         button.className = "workflow-item";
         if (wf.name === state.selectedWorkflow) button.classList.add("is-active");
+        button.setAttribute("aria-pressed", String(wf.name === state.selectedWorkflow));
         const strong = document.createElement("strong");
         strong.textContent = wf.name;
         const span = document.createElement("span");
@@ -2744,6 +2822,7 @@
     browse.className = "btn btn-ghost";
     browse.type = "button";
     browse.textContent = "Browse";
+    browse.setAttribute("aria-label", "Browse for workflow input file");
     browse.addEventListener("click", () => openBrowser("workflowInput"));
     inputRow.append(input, browse);
     inputField.append(inputLabel, inputRow);
@@ -3065,6 +3144,7 @@
         link.target = "_blank";
         link.rel = "noopener noreferrer";
         link.textContent = "Download";
+        link.setAttribute("aria-label", `Download ${tool.name}`);
         actions.append(link);
       }
       if (tool.install) {
@@ -3076,6 +3156,7 @@
         copy.type = "button";
         copy.className = "link-btn";
         copy.textContent = "Copy";
+        copy.setAttribute("aria-label", `Copy install command for ${tool.name}`);
         copy.addEventListener("click", () => toolCopy(tool.install, tool.name));
         actions.append(code, copy);
       }

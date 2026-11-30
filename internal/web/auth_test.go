@@ -17,7 +17,7 @@ func TestTokenAuth(t *testing.T) {
 		t.Fatalf("no token status = %d, want 401", rec.Code)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/api/status", nil)
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8737/api/status", nil)
 	req.Header.Set("X-FFBatch-Token", "0123456789abcdef")
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -25,7 +25,7 @@ func TestTokenAuth(t *testing.T) {
 		t.Fatalf("header token status = %d, want 200: %s", rec.Code, rec.Body.String())
 	}
 
-	req = httptest.NewRequest(http.MethodGet, "/api/status", nil)
+	req = httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8737/api/status", nil)
 	req.Header.Set("Authorization", "Bearer 0123456789abcdef")
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -48,7 +48,7 @@ func TestTokenAuth(t *testing.T) {
 		t.Fatal("redirect leaked the token")
 	}
 
-	req = httptest.NewRequest(http.MethodGet, "/api/status", nil)
+	req = httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8737/api/status", nil)
 	req.AddCookie(cookies[0])
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -65,7 +65,7 @@ func TestTokenAuth(t *testing.T) {
 func TestTokenQueryReplacesStaleCookie(t *testing.T) {
 	server, _ := testServer(t)
 	server.token = "0123456789abcdef"
-	req := httptest.NewRequest(http.MethodGet, "/?token=0123456789abcdef", nil)
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8737/?token=0123456789abcdef", nil)
 	req.AddCookie(&http.Cookie{Name: authCookieName, Value: "stale"})
 	rec := httptest.NewRecorder()
 	server.Handler().ServeHTTP(rec, req)

@@ -339,7 +339,8 @@ own config; it is validated, used for that run, and optionally persisted.
 - Optional bearer authentication wraps the whole router. The `?token=` flow sets
   a hashed-comparison, HttpOnly, SameSite=Strict cookie and redirects to the
   dashboard root. A non-loopback bind is rejected by the CLI unless a token or
-  `--insecure` is present.
+  `--insecure` is present. A loopback bind also rejects non-loopback `Host`
+  headers, so DNS-rebinding pages cannot reach the local API.
 - SSE uses a subscriber channel per client, a 15-second keepalive comment and
   `retry: 3000`.
 - `GET /api/fs` is a server-side folder browser because browsers cannot expose

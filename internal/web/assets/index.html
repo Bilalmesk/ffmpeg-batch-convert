@@ -151,7 +151,7 @@
       </div>
 
       <div class="sidebar-foot">
-        <span id="versionLabel">v0.1.0</span>
+        <span id="versionLabel">v0.8.0</span>
         <span aria-hidden="true">·</span>
         <span>local only</span>
       </div>
@@ -160,7 +160,7 @@
     <div class="main-wrap">
       <header class="topbar">
         <div class="topbar-title">
-          <h1 id="viewTitle">Convert</h1>
+          <h1 id="viewTitle" tabindex="-1">Convert</h1>
           <p id="viewSubtitle">Stream-copy or re-encode a folder, then watch it happen live.</p>
         </div>
         <div class="topbar-actions">
@@ -208,7 +208,7 @@
                       <input id="sourcePath" type="text" spellcheck="false" autocomplete="off"
                              placeholder="D:\Recordings" aria-describedby="scanHint">
                     </div>
-                    <button class="btn btn-ghost" id="browseSource" type="button">Browse</button>
+                    <button class="btn btn-ghost" id="browseSource" type="button" aria-label="Browse for source folder">Browse</button>
                     <button class="btn btn-secondary" id="scanBtn" type="button">
                       <svg class="icon" aria-hidden="true"><use href="#i-scan"></use></svg>
                       Scan
@@ -233,8 +233,8 @@
                       <span class="muted ellipsis" id="scanRootLabel"></span>
                     </div>
                     <div class="bulk">
-                      <button class="link-btn" id="selectAll" type="button">All</button>
-                      <button class="link-btn" id="selectNone" type="button">None</button>
+                      <button class="link-btn" id="selectAll" type="button" aria-label="Select all files">All</button>
+                      <button class="link-btn" id="selectNone" type="button" aria-label="Select no files">None</button>
                     </div>
                   </div>
 
@@ -287,7 +287,7 @@
                         <input id="outputDir" type="text" spellcheck="false" autocomplete="off"
                                placeholder="Leave empty to write next to each source">
                       </div>
-                      <button class="btn btn-ghost" id="browseOutput" type="button">Browse</button>
+                      <button class="btn btn-ghost" id="browseOutput" type="button" aria-label="Browse for output folder">Browse</button>
                     </div>
                   </div>
                   <div class="field span-2">
@@ -298,7 +298,7 @@
                         <input id="archiveDir" type="text" spellcheck="false" autocomplete="off"
                                placeholder="Move verified originals here instead of deleting them">
                       </div>
-                      <button class="btn btn-ghost" id="browseArchive" type="button">Browse</button>
+                      <button class="btn btn-ghost" id="browseArchive" type="button" aria-label="Browse for archive folder">Browse</button>
                     </div>
                     <p class="hint">A source is only moved after its output passes verification. Mutually exclusive with deleting sources.</p>
                   </div>
@@ -558,6 +558,7 @@
                   <svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg>
                   Start batch
                 </button>
+                <p class="form-error" id="startError" role="alert" tabindex="-1" hidden></p>
                 <p class="hint center" id="startHint">Nothing runs until you start.</p>
               </section>
             </div>
@@ -769,15 +770,15 @@
                       <svg class="icon" aria-hidden="true"><use href="#i-stop"></use></svg>
                       <span id="cancelLabel">Cancel batch</span>
                     </button>
-                    <button class="btn btn-ghost" id="revealRun" type="button" title="Open the output folder">
+                    <button class="btn btn-ghost" id="revealRun" type="button" aria-label="Open output folder" title="Open the output folder">
                       <svg class="icon" aria-hidden="true"><use href="#i-folder-open"></use></svg>
                       Folder
                     </button>
-                    <button class="btn btn-ghost" id="reportJson" type="button">
+                    <button class="btn btn-ghost" id="reportJson" type="button" aria-label="Download JSON report">
                       <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
                       JSON
                     </button>
-                    <button class="btn btn-ghost" id="reportCsv" type="button">CSV</button>
+                    <button class="btn btn-ghost" id="reportCsv" type="button" aria-label="Download CSV report">CSV</button>
                   </div>
                 </header>
 
@@ -799,11 +800,11 @@
 
                 <div class="jobs-toolbar">
                   <div class="filters" role="group" aria-label="Filter jobs">
-                    <button class="filter is-active" type="button" data-filter="all">All</button>
-                    <button class="filter" type="button" data-filter="running">Running</button>
-                    <button class="filter" type="button" data-filter="done">Done</button>
-                    <button class="filter" type="button" data-filter="skipped">Skipped</button>
-                    <button class="filter" type="button" data-filter="failed">Failed</button>
+                    <button class="filter is-active" type="button" data-filter="all" aria-pressed="true">All</button>
+                    <button class="filter" type="button" data-filter="running" aria-pressed="false">Running</button>
+                    <button class="filter" type="button" data-filter="done" aria-pressed="false">Done</button>
+                    <button class="filter" type="button" data-filter="skipped" aria-pressed="false">Skipped</button>
+                    <button class="filter" type="button" data-filter="failed" aria-pressed="false">Failed</button>
                   </div>
                   <span class="hint" id="jobCountLabel"></span>
                 </div>

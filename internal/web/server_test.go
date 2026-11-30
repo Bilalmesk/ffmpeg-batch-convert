@@ -68,6 +68,7 @@ func request(t *testing.T, handler http.Handler, method, path string, body any, 
 		reader = bytes.NewReader(data)
 	}
 	req := httptest.NewRequest(method, path, reader)
+	req.Host = "127.0.0.1:8737"
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
@@ -179,6 +180,29 @@ func TestStaticIndex(t *testing.T) {
 	}
 }
 
+func TestDashboardHasAccessibleActionLabels(t *testing.T) {
+	server, _ := testServer(t)
+	rec := request(t, server.Handler(), http.MethodGet, "/", nil, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("index status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`aria-label="Browse for source folder"`,
+		`aria-label="Browse for output folder"`,
+		`aria-label="Browse for archive folder"`,
+		`aria-label="Download JSON report"`,
+		`aria-label="Download CSV report"`,
+		`aria-pressed="true"`,
+		`id="startError"`,
+		`id="viewTitle" tabindex="-1"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("dashboard is missing %s", want)
+		}
+	}
+}
+
 func TestScanEndpoint(t *testing.T) {
 	server, dir := testServer(t)
 	if err := os.WriteFile(filepath.Join(dir, "a.ts"), []byte("x"), 0o644); err != nil {
@@ -236,12 +260,37 @@ func TestMutatingRequestsRequireJSON(t *testing.T) {
 func TestCrossOriginBlocked(t *testing.T) {
 	server, _ := testServer(t)
 	req := httptest.NewRequest(http.MethodPost, "/api/scan", strings.NewReader(`{"dir":"."}`))
+	req.Host = "127.0.0.1:8737"
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Origin", "http://evil.example")
 	rec := httptest.NewRecorder()
 	server.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403", rec.Code)
+	}
+}
+
+func TestNonLoopbackHostRejected(t *testing.T) {
+	server, _ := testServer(t)
+	req := httptest.NewRequest(http.MethodGet, "/api/status", nil)
+	req.Host = "evil.example:8737"
+	rec := httptest.NewRecorder()
+	server.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", rec.Code)
+	}
+}
+
+func TestLoopbackHost(t *testing.T) {
+	for _, host := range []string{"127.0.0.1:8737", "localhost:8737", "[::1]:8737", "127.0.0.1"} {
+		if !loopbackHost(host) {
+			t.Errorf("loopbackHost(%q) = false", host)
+		}
+	}
+	for _, host := range []string{"evil.example:8737", "192.168.1.10:8737", ""} {
+		if loopbackHost(host) {
+			t.Errorf("loopbackHost(%q) = true", host)
+		}
 	}
 }
 

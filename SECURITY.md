@@ -2,7 +2,8 @@
 
 FFBatch is a local tool that can read and write files with the permissions of
 the user running it. The dashboard is designed to stay on loopback and to reject
-cross-origin mutations.
+cross-origin mutations. When bound to a loopback address, it also rejects
+non-loopback `Host` headers so a DNS-rebinding page cannot reach the local API.
 
 ## Supported versions
 

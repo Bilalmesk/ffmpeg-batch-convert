@@ -90,6 +90,7 @@ func TestQueueDeleteAndPromote(t *testing.T) {
 func TestSSESendsSnapshot(t *testing.T) {
 	server, _ := testServer(t)
 	req := httptest.NewRequest(http.MethodGet, "/api/events", nil)
+	req.Host = "127.0.0.1:8737"
 	ctx, cancel := context.WithCancel(req.Context())
 	req = req.WithContext(ctx)
 	rec := httptest.NewRecorder()

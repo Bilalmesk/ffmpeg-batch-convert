@@ -24,9 +24,11 @@
   --accent: #8b5cf6;
   --accent-2: #22d3ee;
   --accent-text: #a78bfa;
+  --accent-strong: #6d28d9;
   --accent-soft: rgba(139, 92, 246, .16);
   --accent-line: rgba(139, 92, 246, .45);
   --gradient: linear-gradient(135deg, #8b5cf6 0%, #6366f1 52%, #22d3ee 100%);
+  --gradient-cta: linear-gradient(135deg, #6d28d9 0%, #4f46e5 52%, #0e7490 100%);
 
   --ok: #34d399;
   --ok-soft: rgba(52, 211, 153, .13);
@@ -71,9 +73,11 @@
   --accent: #6d3ff2;
   --accent-2: #0e7490;
   --accent-text: #6d3ff2;
+  --accent-strong: #5b21b6;
   --accent-soft: rgba(109, 63, 242, .10);
   --accent-line: rgba(109, 63, 242, .38);
   --gradient: linear-gradient(135deg, #6d3ff2 0%, #4f46e5 52%, #0891b2 100%);
+  --gradient-cta: linear-gradient(135deg, #5b21b6 0%, #4338ca 52%, #0e7490 100%);
 
   --ok: #047857;
   --ok-soft: rgba(4, 120, 87, .10);
@@ -186,7 +190,7 @@ a { color: var(--accent-2); }
   z-index: 100;
   padding: 8px 14px;
   border-radius: 8px;
-  background: var(--accent);
+  background: var(--accent-strong);
   color: #fff;
   font-weight: 600;
   transform: translateY(-160%);
@@ -439,7 +443,7 @@ a { color: var(--accent-2); }
 .btn-primary {
   position: relative;
   border: 0;
-  background: var(--gradient);
+  background: var(--gradient-cta);
   color: #fff;
   box-shadow: 0 16px 34px -18px rgba(99, 102, 241, .9), 0 1px 0 rgba(255, 255, 255, .22) inset;
 }
@@ -1665,16 +1669,16 @@ dialog[open] { animation: dialogIn .2s var(--ease); }
     border-right: 0;
     border-bottom: 1px solid var(--line-soft);
   }
-  .brand { padding: 0; }
+  .brand { padding: 0; flex: 0 0 auto; }
   .brand-mark { width: 34px; height: 34px; border-radius: 10px; }
   .brand-mark svg { width: 18px; height: 18px; }
   .brand-tag { display: none; }
-  .nav { flex-direction: row; gap: 3px; }
-  .nav-item { padding: 8px 11px; }
+  .nav { flex-direction: row; gap: 3px; min-width: 0; }
+  .nav-item { padding: 8px 11px; flex: 0 0 auto; width: auto; }
   .nav-item.is-active::before { display: none; }
   .nav-item .icon { width: 16px; height: 16px; }
   .sidebar-spacer { display: none; }
-  .tool-card { margin-left: auto; padding: 7px 10px; }
+  .tool-card { display: none; }
   .tool-sub { display: none; }
   .sidebar-foot { display: none; }
   .topbar { top: 55px; padding-top: 20px; }
@@ -1683,6 +1687,9 @@ dialog[open] { animation: dialogIn .2s var(--ease); }
 }
 
 @media (max-width: 760px) {
+  .brand-text { display: none; }
+  .nav { flex: 1 1 auto; overflow-x: auto; scrollbar-width: none; }
+  .nav::-webkit-scrollbar { display: none; }
   .main-wrap { padding: 0 14px; }
   .topbar { align-items: flex-start; flex-wrap: wrap; gap: 10px; }
   .topbar-title p { max-width: 46ch; }
@@ -1704,7 +1711,6 @@ dialog[open] { animation: dialogIn .2s var(--ease); }
 }
 
 @media (max-width: 560px) {
-  .nav-item span:not(.nav-badge) { display: none; }
   .nav-item { padding: 9px 11px; }
   .brand-text { display: none; }
   .topbar-actions { margin-left: auto; }
@@ -1724,6 +1730,12 @@ dialog[open] { animation: dialogIn .2s var(--ease); }
   .watch-events { padding-left: 15px; padding-right: 15px; }
   .watch-events li { grid-template-columns: 58px minmax(0, 1fr); }
   .watch-level { display: none; }
+}
+
+/* Keep the launch card in flow on short laptop viewports; a bottom-sticky
+   card otherwise covers the command preview above it. */
+@media (max-height: 760px) and (min-width: 1021px) {
+  .launch-card { position: static; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1780,7 +1792,7 @@ dialog[open] { animation: dialogIn .2s var(--ease); }
 .workflow-item {
   display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 9px 11px;
   border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--text);
-  cursor: pointer; min-height: 44px;
+  cursor: pointer; min-height: 44px; flex: 0 0 auto;
 }
 .workflow-item:hover { background: var(--panel-solid); }
 .workflow-item.is-active { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: var(--panel-solid); }

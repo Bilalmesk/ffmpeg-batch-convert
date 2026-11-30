@@ -31,6 +31,21 @@ All notable changes to this project are documented here. The format follows
 - `ffmpeg.AnalysisFilter` is exported for building the reference filter.
 - `runBatchWithResult` exposes the final engine snapshot for combined JSON.
 
+### Fixed
+
+- The dashboard no longer overflows on narrow screens; the folder picker fits
+  the mobile viewport, the workflow list scrolls instead of shrinking its
+  descriptions, and the launch card stops covering the command preview on short
+  viewports.
+- `Delete sources after success` now asks for confirmation and shows the scope
+  before a batch starts.
+- Loopback dashboard requests reject non-loopback `Host` headers, closing a
+  DNS-rebinding path to the local API.
+- Action buttons have contextual accessible names, selected filters/workflows
+  expose their state, view changes move focus to the new heading, and form
+  failures appear in an inline alert as well as a toast.
+- Primary actions and the skip link use contrast-safe colors.
+
 ### Notes
 
 - Tune is CLI-only: there is no dashboard/workflow tune step, target-size mode

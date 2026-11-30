@@ -294,6 +294,11 @@ func (s *Server) security(next http.Handler) http.Handler {
 		w.Header().Set("Content-Security-Policy",
 			"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'")
 
+		if s.loopbackOnly() && !loopbackHost(r.Host) {
+			writeError(w, http.StatusForbidden, "dashboard host must be loopback; open 127.0.0.1 or localhost")
+			return
+		}
+
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			if !strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "application/json") {
 				writeError(w, http.StatusUnsupportedMediaType, "requests must use application/json")
@@ -306,6 +311,38 @@ func (s *Server) security(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// loopbackOnly reports whether this server was deliberately bound to a
+// loopback address. An empty address is the default and is also loopback-only.
+func (s *Server) loopbackOnly() bool {
+	host, _, err := net.SplitHostPort(s.address)
+	if err != nil {
+		host = strings.Trim(s.address, "[]")
+	}
+	if host == "" || strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// loopbackHost validates the request Host against the addresses the default
+// dashboard prints. This stops DNS-rebinding origins from borrowing a matching
+// Host/Origin pair to reach the local API.
+func loopbackHost(hostport string) bool {
+	host, _, err := net.SplitHostPort(hostport)
+	if err != nil {
+		host = strings.Trim(hostport, "[]")
+	}
+	if host == "" {
+		return false
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func sameOrigin(origin, host string) bool {

@@ -27,7 +27,7 @@ FFBatch keeps the useful part — FFmpeg — and wraps it in a proper tool:
 - **Verified commits**: the temporary output is probed before it can replace anything — codec, resolution, duration and audio-track count must match the plan. A truncated or malformed result is rejected and the source is left alone.
 - **Chain of custody**: opt-in SHA-256 hashes for sources and outputs, embedded in JSON/CSV reports, plus `ffbatch verify --manifest` to re-check a finished batch later.
 - **Archive instead of delete**: move verified originals into an archive tree, with an automatic guard against changed sources and a refusal to re-watch archived files.
-- **Hardened dashboard**: optional shared-secret authentication, loopback-only by default, and a refusal to expose the UI on a LAN without a token.
+- **Hardened dashboard**: optional shared-secret authentication, loopback-only by default, host-header validation against DNS-rebinding origins, and a refusal to expose the UI on a LAN without a token.
 - **Parallel workers**, cancellation, retry of failed jobs, skip/number/replace/fail collision policies.
 - **Trim and track selection**: cut at in/out points, pick the first audio track or all tracks in a preferred language.
 - **Stream-aware planning**: picks the real video stream (not cover art), converts text subtitles to `mov_text` for MP4, skips bitmap subtitles with a warning, and falls back to AAC when copied audio would not play.
