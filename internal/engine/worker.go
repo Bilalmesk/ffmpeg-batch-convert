@@ -79,7 +79,7 @@ func (m *Manager) runConvert(ctx context.Context, run *Run, job *Job) {
 	hashFiles := hashingRequired(cfg)
 
 	if cfg.DryRun {
-		build := ffmpeg.Build(ffmpeg.BuildRequest{Cfg: cfg, Input: job.Input, Output: job.Output, Info: info})
+		build := ffmpeg.Build(ffmpeg.BuildRequest{Cfg: cfg, Input: job.Input, Output: job.Output, Info: info, Encoders: m.encoderMap(ctx)})
 		now := time.Now()
 		m.setJob(run, job, "job.planned", func() {
 			job.Status = StatusPlanned
@@ -140,53 +140,75 @@ func (m *Manager) runConvert(ctx context.Context, run *Run, job *Job) {
 		})
 	}
 
-	build := ffmpeg.Build(ffmpeg.BuildRequest{Cfg: cfg, Input: job.Input, Output: temp, Info: info})
-	displayCmd := strings.Replace(build.Command, temp, job.Output, 1)
-	m.setJob(run, job, "job.updated", func() {
-		job.Command = displayCmd
-		job.ExecutedCommand = build.Command
-		job.Warnings = append(job.Warnings, build.Warnings...)
-	})
-	for _, warning := range build.Warnings {
-		m.log(run, "warn", job.Name+": "+warning)
-	}
-
 	totalMs := EffectiveDurationMs(cfg, info)
 	if totalMs <= 0 {
 		totalMs = info.DurationMs
 	}
-	result, err := m.tool.Run(ctx, build.Args, ffmpeg.RunOptions{
-		TotalMs: totalMs,
-		OnProgress: func(progress ffmpeg.Progress) {
-			m.updateProgress(run, job, progress)
-		},
-	})
-	if err != nil {
+	encoders := m.encoderMap(ctx)
+	build := ffmpeg.Build(ffmpeg.BuildRequest{Cfg: cfg, Input: job.Input, Output: temp, Info: info, Encoders: encoders})
+	hardwareFamily := build.EncoderFamily
+	hardware := hardwareFamily != "" && hardwareFamily != ffmpeg.EncoderSoftware
+	var firstErr error
+	var lastDuration time.Duration
+	verified := false
+	verification := "skipped"
+	attemptCfg := cfg
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		if attempt == 2 {
+			fallback := cfg
+			fallback.Encoder = "software"
+			attemptCfg = fallback
+			build = ffmpeg.Build(ffmpeg.BuildRequest{Cfg: fallback, Input: job.Input, Output: temp, Info: info, Encoders: encoders})
+			warning := fmt.Sprintf("hardware encoder %s failed: %v; retrying with software", hardwareFamily, firstErr)
+			m.setJob(run, job, "job.updated", func() {
+				job.Warnings = append(job.Warnings, warning)
+				job.Progress = 0
+			})
+			m.log(run, "warn", job.Name+": "+warning)
+		}
+		displayCmd := strings.Replace(build.Command, temp, job.Output, 1)
+		m.setJob(run, job, "job.updated", func() {
+			job.Command = displayCmd
+			job.ExecutedCommand = build.Command
+			job.Progress = 0
+			job.Stage = "converting"
+		})
+		for _, warning := range build.Warnings {
+			m.log(run, "warn", job.Name+": "+warning)
+		}
+		runResult, runErr := m.tool.Run(ctx, build.Args, ffmpeg.RunOptions{
+			TotalMs: totalMs,
+			OnProgress: func(progress ffmpeg.Progress) {
+				m.updateProgress(run, job, progress)
+			},
+		})
+		lastDuration = runResult.Duration
+		if runErr == nil && verify {
+			m.setJob(run, job, "job.updated", func() { job.Stage = "verifying" })
+			if verifyErr := verifyOutput(ctx, m.tool, attemptCfg, info, temp); verifyErr != nil {
+				runErr = fmt.Errorf("output verification failed: %w", verifyErr)
+				m.setJob(run, job, "job.updated", func() { job.Verification = "failed" })
+			}
+		}
+		if runErr == nil {
+			verified = verify
+			if verify {
+				verification = "passed"
+			}
+			break
+		}
 		_ = os.Remove(temp)
-		if ctx.Err() != nil || errors.Is(err, context.Canceled) {
+		if ctx.Err() != nil || errors.Is(runErr, context.Canceled) {
 			m.markCanceled(run, job)
 			return
 		}
-		m.failJob(run, job, err)
-		return
-	}
-
-	verification := "skipped"
-	verified := false
-	if verify {
-		m.setJob(run, job, "job.updated", func() { job.Stage = "verifying" })
-		if err := verifyOutput(ctx, m.tool, cfg, info, temp); err != nil {
-			_ = os.Remove(temp)
-			if ctx.Err() != nil {
-				m.markCanceled(run, job)
-				return
-			}
-			m.setJob(run, job, "job.updated", func() { job.Verification = "failed" })
-			m.failJob(run, job, fmt.Errorf("output verification failed: %w", err))
-			return
+		if attempt == 1 && hardware && cfg.EncoderFallback {
+			firstErr = runErr
+			continue
 		}
-		verified = true
-		verification = "passed"
+		m.failJob(run, job, runErr)
+		return
 	}
 
 	if hashFiles {
@@ -281,7 +303,7 @@ func (m *Manager) runConvert(ctx context.Context, run *Run, job *Job) {
 		}
 	}
 
-	details := []string{humanBytes(size), humanDuration(result.Duration)}
+	details := []string{humanBytes(size), humanDuration(lastDuration)}
 	if job.Speed > 0.01 {
 		details = append(details, fmt.Sprintf("%.1f×", job.Speed))
 	}

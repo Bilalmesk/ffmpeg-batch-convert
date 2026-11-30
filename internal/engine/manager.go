@@ -29,9 +29,11 @@ const historyLimit = 100
 
 // Manager owns the single active batch, its history and event subscribers.
 type Manager struct {
-	mu      sync.Mutex
-	startMu sync.Mutex
-	tool    ffmpeg.Tool
+	mu        sync.Mutex
+	startMu   sync.Mutex
+	encoderMu sync.Mutex
+	tool      ffmpeg.Tool
+	encoders  map[string]bool
 
 	active  *Run
 	cancel  context.CancelFunc
@@ -52,6 +54,20 @@ func NewManager(tool ffmpeg.Tool) *Manager {
 
 // Tool exposes the resolved toolchain.
 func (m *Manager) Tool() ffmpeg.Tool { return m.tool }
+
+func (m *Manager) encoderMap(ctx context.Context) map[string]bool {
+	m.encoderMu.Lock()
+	defer m.encoderMu.Unlock()
+	if m.encoders != nil {
+		return m.encoders
+	}
+	encoders, err := m.tool.Encoders(ctx)
+	if err != nil {
+		return nil
+	}
+	m.encoders = encoders
+	return m.encoders
+}
 
 // Start validates settings, scans the inputs, plans jobs and launches workers.
 // The supplied context should outlive the caller (the web server passes its
