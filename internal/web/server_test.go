@@ -196,6 +196,8 @@ func TestDashboardHasAccessibleActionLabels(t *testing.T) {
 		`aria-pressed="true"`,
 		`id="startError"`,
 		`id="viewTitle" tabindex="-1"`,
+		`data-empty-action="convert"`,
+		`class="empty-mini-icon"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("dashboard is missing %s", want)

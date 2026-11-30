@@ -372,6 +372,27 @@
     $$(".nav-item").forEach((button) => {
       button.addEventListener("click", () => switchView(button.dataset.view, { focus: true }));
     });
+    document.addEventListener("click", (event) => {
+      const action = event.target.closest("[data-empty-action]");
+      if (!action) return;
+      switch (action.dataset.emptyAction) {
+        case "workflow-input": {
+          const input = $("#workflowInput");
+          if (input) {
+            input.focus();
+            input.scrollIntoView({ block: "center" });
+          }
+          break;
+        }
+        case "browse-watch":
+          openBrowser("watch");
+          break;
+        default:
+          if (VIEW_COPY[action.dataset.emptyAction]) {
+            switchView(action.dataset.emptyAction, { focus: true });
+          }
+      }
+    });
     $("#copyCommand").addEventListener("click", copyCommand);
     document.addEventListener("input", (event) => {
       if (event.target.closest("#main")) clearStartError();
@@ -2551,6 +2572,7 @@
     updateNavBadge("queue", (q.queued ? q.queued.length : 0) + (q.active ? 1 : 0));
     const pause = $("#queuePauseBtn");
     pause.textContent = q.paused ? "Resume queue" : "Pause queue";
+    pause.disabled = !q.active && !(q.queued && q.queued.length > 0);
     pause.setAttribute("aria-pressed", String(Boolean(q.paused)));
     queueBanner();
 

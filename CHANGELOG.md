@@ -45,6 +45,11 @@ All notable changes to this project are documented here. The format follows
   expose their state, view changes move focus to the new heading, and form
   failures appear in an inline alert as well as a toast.
 - Primary actions and the skip link use contrast-safe colors.
+- Card hierarchy now keeps Doctor’s install help attached to its environment panel,
+  uses an inset Tools list instead of nested mini-cards, and gives empty Queue,
+  Finished, Workflows, Runs and Watch cards an icon, explanation and next action.
+- Empty queues disable the pause control, and finished queue rows expose an Open
+  action.
 
 ### Notes
 

@@ -590,7 +590,12 @@
                 <button class="btn btn-secondary" id="queuePauseBtn" type="button">Pause queue</button>
               </header>
               <div id="queueList" class="queue-list"></div>
-              <div class="empty-mini" id="queueEmpty">Queue is empty. Start a batch or a workflow and it will wait here.</div>
+              <div class="empty-mini" id="queueEmpty">
+                <span class="empty-mini-icon" aria-hidden="true"><svg class="icon"><use href="#i-queue"></use></svg></span>
+                <p>Queue is empty.</p>
+                <p class="muted">Start a batch or a workflow and it will wait here.</p>
+                <button class="link-btn" type="button" data-empty-action="convert">Start a batch</button>
+              </div>
             </section>
 
             <section class="card">
@@ -601,7 +606,12 @@
                 </div>
               </header>
               <div id="queueHistory" class="queue-list"></div>
-              <div class="empty-mini" id="queueHistoryEmpty">Nothing finished yet.</div>
+              <div class="empty-mini" id="queueHistoryEmpty">
+                <span class="empty-mini-icon" aria-hidden="true"><svg class="icon"><use href="#i-check"></use></svg></span>
+                <p>Nothing finished yet.</p>
+                <p class="muted">Completed batches and workflows appear here.</p>
+                <button class="link-btn" type="button" data-empty-action="runs">View runs</button>
+              </div>
             </section>
           </div>
         </section>
@@ -643,7 +653,12 @@
                   </div>
                 </header>
                 <div id="workflowHistory" class="workflow-history"></div>
-                <div class="empty-mini" id="workflowHistoryEmpty">No workflow runs yet.</div>
+                <div class="empty-mini" id="workflowHistoryEmpty">
+                  <span class="empty-mini-icon" aria-hidden="true"><svg class="icon"><use href="#i-flow"></use></svg></span>
+                  <p>No workflow runs yet.</p>
+                  <p class="muted">Finished workflows appear here with their reports.</p>
+                  <button class="link-btn" type="button" data-empty-action="workflow-input">Enter workflow input</button>
+                </div>
               </section>
             </div>
           </div>
@@ -700,7 +715,12 @@
                   <span class="pill" id="watchStatusPill">Idle</span>
                 </header>
                 <ol class="watch-events" id="watchEvents"></ol>
-                <div class="empty-mini" id="watchEventsEmpty">No activity yet.</div>
+                <div class="empty-mini" id="watchEventsEmpty">
+                  <span class="empty-mini-icon" aria-hidden="true"><svg class="icon"><use href="#i-eye"></use></svg></span>
+                  <p>No activity yet.</p>
+                  <p class="muted">Detected files, queued batches and errors appear here.</p>
+                  <button class="link-btn" type="button" data-empty-action="browse-watch">Add a folder</button>
+                </div>
               </section>
             </div>
 
@@ -740,7 +760,10 @@
               </header>
               <div class="run-list" id="runList"></div>
               <div class="empty-mini" id="runsEmpty">
-                <p class="muted">No batches yet. Start one from the Convert tab.</p>
+                <span class="empty-mini-icon" aria-hidden="true"><svg class="icon"><use href="#i-list"></use></svg></span>
+                <p>No batches yet.</p>
+                <p class="muted">Start a batch from Convert and it will appear here.</p>
+                <button class="link-btn" type="button" data-empty-action="convert">Start a batch</button>
               </div>
             </aside>
 
