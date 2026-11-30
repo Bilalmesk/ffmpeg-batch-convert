@@ -372,6 +372,11 @@ ffbatch tools                  # what is installed, versions and hints
 ffbatch tools --missing        # only what is absent
 ```
 
+The dashboard **Tools** screen shows every supported companion as installed or
+missing, with version, path, capabilities, an official download link and the
+install command when one exists. **Verify again** re-detects the toolchain and
+**Missing only** filters the list.
+
 | Command | Optional tool | Use it for |
 | --- | --- | --- |
 | `ffbatch mux` | MKVToolNix `mkvmerge` | Keep every MKV track, chapter, tag and attachment without re-encoding |

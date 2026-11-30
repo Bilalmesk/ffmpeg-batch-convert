@@ -579,7 +579,7 @@
                     <h2>Live run</h2>
                     <p id="workflowRunMeta">Waiting for a workflow.</p>
                   </div>
-                  <span class="pill" id="workflowRunStatus">—</span>
+                  <span class="status-chip" id="workflowRunStatus">—</span>
                 </header>
                 <div id="workflowRunBody"></div>
               </section>
@@ -604,11 +604,15 @@
             <header class="card-head">
               <div>
                 <h2>Toolchain</h2>
-                <p>Detected companions and what they unlock.</p>
+                <p>Detected companions, install links and what they unlock.</p>
               </div>
-              <button class="btn btn-secondary" id="toolsRefresh" type="button">Refresh</button>
+              <div class="tool-head-actions">
+                <label class="check tool-filter"><input type="checkbox" id="toolsMissingOnly"> Missing only</label>
+                <button class="btn btn-secondary" id="toolsRefresh" type="button">Verify again</button>
+              </div>
             </header>
-            <div id="toolsList" class="tools-list"></div>
+            <p class="tool-summary" id="toolsSummary" aria-live="polite">Checking the toolchain…</p>
+            <div id="toolsList" class="tools-list" aria-busy="true"></div>
             <div class="empty-mini" id="toolsEmpty">Checking the toolchain…</div>
           </section>
         </section>
@@ -677,7 +681,7 @@
               <header class="card-head">
                 <div>
                   <h2>History</h2>
-                  <p>This session</p>
+                  <p>Recent runs</p>
                 </div>
                 <button class="icon-btn" id="refreshRuns" type="button" aria-label="Refresh runs">
                   <svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg>

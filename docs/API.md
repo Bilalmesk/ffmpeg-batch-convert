@@ -46,6 +46,8 @@ dashboard. Persistent state lives in the platform user config folder unless
 ## Tools and preview
 
 - `GET /api/tools` detects optional tools (`?refresh=1` bypasses the 60s cache).
+  Each tool reports `id`, `name`, `category`, `available`, `version`, `path`,
+  capabilities, `downloadUrl` and the `install` command/instruction.
 - `POST /api/preview` `{config, input?, output?}` returns the exact FFmpeg
   command and warnings. The dashboard uses this instead of duplicating argv
   logic in JavaScript.

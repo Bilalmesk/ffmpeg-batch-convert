@@ -101,8 +101,9 @@ func TestToolsEndpoint(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("tools: %d: %s", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), `"tools"`) {
-		t.Fatalf("tools payload: %s", rec.Body.String())
+	body := rec.Body.String()
+	if !strings.Contains(body, `"tools"`) || !strings.Contains(body, `"downloadUrl"`) || !strings.Contains(body, `"install"`) {
+		t.Fatalf("tools payload missing install metadata: %s", body)
 	}
 }
 

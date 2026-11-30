@@ -1835,3 +1835,26 @@ dialog[open] { animation: dialogIn .2s var(--ease); }
   .queue-row .queue-actions { grid-column: 1 / -1; justify-content: flex-start; }
   .workflow-editor { min-height: 50vh; }
 }
+
+.tool-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.tool-filter { white-space: nowrap; font-size: 0.8rem; }
+.tool-summary { margin: 0 18px 10px; color: var(--muted); font-size: 0.82rem; }
+.tool-group { margin: 14px 0 4px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.tool-group:first-child { margin-top: 0; }
+.tool-title-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.tool-meta { font-size: 0.8rem; }
+.tool-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+.tool-install {
+  max-width: min(560px, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 3px 7px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--input-bg); color: var(--text-soft); font-size: 0.76rem;
+}
+.tool-row[data-available="false"] { border-style: dashed; }
+#toolsList[aria-busy="true"] { opacity: .65; }
+
+.queue-progress-label { margin: -4px 0 10px; color: var(--muted); font-size: 0.8rem; }
+
+@media (min-width: 1000px) {
+  .tools-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; align-items: start; }
+  .tool-group { grid-column: 1 / -1; }
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -38,6 +39,17 @@ func TestListIsSorted(t *testing.T) {
 	}
 	if list[0].ID != "a" || list[1].ID != "c" || list[2].ID != "b" {
 		t.Fatalf("sort order = %v, %v, %v", list[0].ID, list[1].ID, list[2].ID)
+	}
+}
+
+func TestEveryToolHasDownloadInfo(t *testing.T) {
+	for _, item := range specs {
+		if !strings.HasPrefix(item.downloadURL, "https://") {
+			t.Errorf("%s: download URL = %q", item.id, item.downloadURL)
+		}
+		if strings.TrimSpace(item.install) == "" {
+			t.Errorf("%s: install instruction is empty", item.id)
+		}
 	}
 }
 

@@ -199,6 +199,7 @@
     workflowRun: null,
     workflowHistory: [],
     tools: [],
+    toolsMissingOnly: false,
     previewCommand: "",
     workflowEditTarget: null,
     workflowInput: "",
@@ -2499,6 +2500,10 @@
     bar.max = 100;
     bar.value = Math.min(100, progress);
     bar.setAttribute("aria-label", `Progress for ${item.title}`);
+    const progressLabel = document.createElement("p");
+    progressLabel.className = "queue-progress-label";
+    const stage = item.workflowRun ? item.workflowRun.currentStep : item.run ? item.run.stage : "";
+    progressLabel.textContent = `${Math.round(progress)}%${stage ? ` · ${stage}` : ""}`;
 
     const actions = document.createElement("div");
     actions.className = "queue-actions";
@@ -2520,7 +2525,7 @@
       }
     });
     actions.append(cancel, open);
-    target.append(head, source, bar, actions);
+    target.append(head, source, bar, progressLabel, actions);
   }
 
   function queueRow(item, queued) {
@@ -2923,37 +2928,80 @@
   // -------------------------------------------------------------------------
   async function refreshTools(force = false) {
     const list = $("#toolsList");
-    $("#toolsEmpty").hidden = false;
-    $("#toolsEmpty").textContent = "Checking the toolchain…";
+    const summary = $("#toolsSummary");
+    const button = $("#toolsRefresh");
+    list.setAttribute("aria-busy", "true");
+    button.disabled = true;
+    button.textContent = "Checking…";
+    summary.textContent = "Checking the toolchain…";
+    $("#toolsEmpty").hidden = true;
     try {
       const data = await api(`/api/tools${force ? "?refresh=1" : ""}`);
       state.tools = data.tools || [];
       renderTools();
     } catch (error) {
+      summary.textContent = "Toolchain check failed.";
+      $("#toolsEmpty").hidden = false;
       $("#toolsEmpty").textContent = error.message;
+    } finally {
+      list.setAttribute("aria-busy", "false");
+      button.disabled = false;
+      button.textContent = "Verify again";
     }
+  }
+
+  function toolCopy(text, label) {
+    if (!text) return;
+    navigator.clipboard.writeText(text)
+      .then(() => toast("ok", "Copied", label))
+      .catch(() => toast("bad", "Clipboard unavailable", "Select the command manually."));
   }
 
   function renderTools() {
     const target = $("#toolsList");
     target.replaceChildren();
-    state.tools.forEach((tool) => {
+    const installed = state.tools.filter((tool) => tool.available).length;
+    const missing = state.tools.length - installed;
+    $("#toolsSummary").textContent = `${installed} of ${state.tools.length} installed · ${missing} missing`;
+    const visible = state.tools.filter((tool) => !state.toolsMissingOnly || !tool.available);
+    let category = "";
+    visible.forEach((tool) => {
+      if (tool.category !== category) {
+        category = tool.category;
+        const heading = document.createElement("h3");
+        heading.className = "tool-group";
+        heading.textContent = category || "Other";
+        target.append(heading);
+      }
       const card = document.createElement("div");
       card.className = "tool-row";
       card.dataset.available = String(tool.available);
+
       const dot = document.createElement("span");
       dot.className = "status-dot";
-      dot.dataset.state = tool.available ? "ok" : "bad";
+      dot.dataset.state = tool.available ? "ok" : "fail";
+
       const main = document.createElement("div");
       main.className = "tool-row-main";
+      const titleLine = document.createElement("div");
+      titleLine.className = "tool-title-line";
       const title = document.createElement("strong");
       title.textContent = tool.name;
+      const state = document.createElement("span");
+      state.className = "status-chip";
+      state.dataset.tone = tool.available ? "ok" : "bad";
+      state.textContent = tool.available ? "Installed" : "Missing";
+      titleLine.append(title, state);
+
       const meta = document.createElement("span");
-      meta.className = "muted";
+      meta.className = "muted tool-meta";
+      const missingHint = tool.hint && tool.hint !== tool.install ? tool.hint : "Not installed";
       meta.textContent = tool.available
         ? `${tool.version || "installed"}${tool.path ? ` · ${tool.path}` : ""}`
-        : tool.hint || "not installed";
-      main.append(title, meta);
+        : missingHint;
+      meta.title = meta.textContent;
+      main.append(titleLine, meta);
+
       if (tool.capabilities && tool.capabilities.length > 0) {
         const caps = document.createElement("div");
         caps.className = "tool-caps";
@@ -2965,15 +3013,46 @@
         });
         main.append(caps);
       }
+
+      const actions = document.createElement("div");
+      actions.className = "tool-actions";
+      if (tool.downloadUrl) {
+        const link = document.createElement("a");
+        link.className = "btn btn-ghost";
+        link.href = tool.downloadUrl;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "Download";
+        actions.append(link);
+      }
+      if (tool.install) {
+        const code = document.createElement("code");
+        code.className = "tool-install";
+        code.textContent = tool.install;
+        code.title = tool.install;
+        const copy = document.createElement("button");
+        copy.type = "button";
+        copy.className = "link-btn";
+        copy.textContent = "Copy";
+        copy.addEventListener("click", () => toolCopy(tool.install, tool.name));
+        actions.append(code, copy);
+      }
+      main.append(actions);
       card.append(dot, main);
       target.append(card);
     });
-    $("#toolsEmpty").hidden = state.tools.length > 0;
-    if (state.tools.length === 0) $("#toolsEmpty").textContent = "No tools detected.";
+    $("#toolsEmpty").hidden = visible.length > 0;
+    if (visible.length === 0) {
+      $("#toolsEmpty").textContent = state.toolsMissingOnly ? "All detected tools are installed." : "No tools detected.";
+    }
   }
 
   function bindTools() {
     $("#toolsRefresh").addEventListener("click", () => refreshTools(true));
+    $("#toolsMissingOnly").addEventListener("change", (event) => {
+      state.toolsMissingOnly = event.target.checked;
+      renderTools();
+    });
   }
 
   // -------------------------------------------------------------------------

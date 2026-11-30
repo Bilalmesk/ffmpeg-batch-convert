@@ -143,7 +143,7 @@ func TestDashboardHasStudioViews(t *testing.T) {
 		`data-view="queue"`, `data-view-panel="queue"`, `id="queueList"`, `id="queuePauseBtn"`,
 		`data-view="workflows"`, `data-view-panel="workflows"`, `id="workflowList"`,
 		`id="workflowDialog"`, `id="workflowEditorText"`, `data-view="tools"`,
-		`data-view-panel="tools"`, `id="toolsList"`,
+		`data-view-panel="tools"`, `id="toolsList"`, `id="toolsSummary"`, `id="toolsMissingOnly"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("missing %s", want)

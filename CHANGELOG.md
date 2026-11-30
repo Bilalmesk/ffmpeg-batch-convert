@@ -20,7 +20,9 @@ All notable changes to this project are documented here. The format follows
 - **Workflows and Tools in the dashboard**: run built-ins or user workflows,
   watch live steps and FFmpeg progress, cancel, download reports and keep
   history. A validated JSON editor creates and edits user workflows. Tools
-  shows detected companions, versions, paths and hints.
+  shows every companion as installed or missing, with version, path,
+  capabilities, an official download link and an install command; a summary
+  and a missing-only filter make the check quick.
 - **Workflow events and progress** (`workflow.Event`, `OnEvent`, `OnProgress`)
   and report IDs.
 - **Restored watched folders** and a processed-file ledger so `serve` keeps
@@ -52,6 +54,9 @@ All notable changes to this project are documented here. The format follows
 - A missing input fails only its own job instead of aborting the batch.
 - The cancel button label resets for a new run.
 - AV1 has a quick-start chip and the trim help text matches output-side seeking.
+- Missing tool dots use the styled failure state instead of an unstyled value.
+- The workflow live-run status uses the same tone treatment as the queue, and
+  the queue active card shows its percentage and current stage.
 
 ### Upgrade notes
 

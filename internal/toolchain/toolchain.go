@@ -23,6 +23,8 @@ type Tool struct {
 	Available    bool     `json:"available"`
 	Capabilities []string `json:"capabilities,omitempty"`
 	Hint         string   `json:"hint,omitempty"`
+	DownloadURL  string   `json:"downloadUrl,omitempty"`
+	Install      string   `json:"install,omitempty"`
 }
 
 // Registry is a snapshot of all known tools.
@@ -74,62 +76,64 @@ type spec struct {
 	binaries     []string
 	versionArgs  []string
 	hint         string
+	downloadURL  string
+	install      string
 	capabilities []string
 }
 
 var specs = []spec{
 	{id: "ffmpeg", name: "FFmpeg", category: "Core", binaries: []string{"ffmpeg"}, versionArgs: []string{"-version"},
-		hint: "winget install Gyan.FFmpeg", capabilities: []string{"remux", "encode", "audio"}},
+		hint: "winget install Gyan.FFmpeg", downloadURL: "https://ffmpeg.org/download.html", install: "winget install Gyan.FFmpeg", capabilities: []string{"remux", "encode", "audio"}},
 	{id: "ffprobe", name: "FFprobe", category: "Core", binaries: []string{"ffprobe"}, versionArgs: []string{"-version"},
-		hint: "Ships with FFmpeg", capabilities: []string{"probe"}},
+		hint: "Ships with FFmpeg", downloadURL: "https://ffmpeg.org/download.html", install: "Ships with FFmpeg", capabilities: []string{"probe"}},
 	{id: "mkvmerge", name: "MKVToolNix mkvmerge", category: "Muxing", binaries: []string{"mkvmerge"}, versionArgs: []string{"--version"},
-		hint: "winget install MoritzBunkus.MKVToolNix", capabilities: []string{"mux", "chapters", "tags", "attachments"}},
+		hint: "winget install MoritzBunkus.MKVToolNix", downloadURL: "https://mkvtoolnix.download/downloads.html", install: "winget install MoritzBunkus.MKVToolNix", capabilities: []string{"mux", "chapters", "tags", "attachments"}},
 	{id: "mkvextract", name: "MKVToolNix mkvextract", category: "Muxing", binaries: []string{"mkvextract"}, versionArgs: []string{"--version"},
-		hint: "winget install MoritzBunkus.MKVToolNix", capabilities: []string{"extract"}},
+		hint: "winget install MoritzBunkus.MKVToolNix", downloadURL: "https://mkvtoolnix.download/downloads.html", install: "winget install MoritzBunkus.MKVToolNix", capabilities: []string{"extract"}},
 	{id: "mp4box", name: "GPAC MP4Box", category: "Packaging", binaries: []string{"MP4Box", "mp4box"}, versionArgs: []string{"-version"},
-		hint: "winget install GPAC.GPAC", capabilities: []string{"mux", "dash", "hls", "fragmented-mp4"}},
+		hint: "winget install GPAC.GPAC", downloadURL: "https://gpac.io/downloads/gpac-nightly-builds/", install: "winget install GPAC.GPAC", capabilities: []string{"mux", "dash", "hls", "fragmented-mp4"}},
 	{id: "mp4fragment", name: "Bento4 mp4fragment", category: "Packaging", binaries: []string{"mp4fragment"}, versionArgs: []string{"--version"},
-		hint: "Download Bento4 from bento4.com", capabilities: []string{"fragmented-mp4"}},
+		hint: "Download Bento4 from bento4.com", downloadURL: "https://www.bento4.com/downloads/", install: "Download Bento4 and add mp4fragment to PATH", capabilities: []string{"fragmented-mp4"}},
 	{id: "mp4dash", name: "Bento4 mp4dash", category: "Packaging", binaries: []string{"mp4dash"}, versionArgs: []string{"--version"},
-		hint: "Download Bento4 from bento4.com", capabilities: []string{"dash", "hls"}},
+		hint: "Download Bento4 from bento4.com", downloadURL: "https://www.bento4.com/downloads/", install: "Download Bento4 and add mp4dash to PATH", capabilities: []string{"dash", "hls"}},
 	{id: "mediainfo", name: "MediaInfo", category: "Analysis", binaries: []string{"mediainfo"}, versionArgs: []string{"--Version"},
-		hint: "winget install MediaArea.MediaInfo", capabilities: []string{"metadata"}},
+		hint: "winget install MediaArea.MediaInfo", downloadURL: "https://mediaarea.net/en/MediaInfo/Download", install: "winget install MediaArea.MediaInfo", capabilities: []string{"metadata"}},
 	{id: "yt-dlp", name: "yt-dlp", category: "Ingest", binaries: []string{"yt-dlp"}, versionArgs: []string{"--version"},
-		hint: "winget install yt-dlp.yt-dlp", capabilities: []string{"download", "hls", "dash"}},
+		hint: "winget install yt-dlp.yt-dlp", downloadURL: "https://github.com/yt-dlp/yt-dlp#installation", install: "winget install yt-dlp.yt-dlp", capabilities: []string{"download", "hls", "dash"}},
 	{id: "streamlink", name: "Streamlink", category: "Ingest", binaries: []string{"streamlink"}, versionArgs: []string{"--version"},
-		hint: "pip install streamlink", capabilities: []string{"live"}},
+		hint: "pip install streamlink", downloadURL: "https://streamlink.github.io/install.html", install: "pip install streamlink", capabilities: []string{"live"}},
 	{id: "n-m3u8dl-re", name: "N_m3u8DL-RE", category: "Ingest", binaries: []string{"N_m3u8DL-RE", "N_m3u8DL-RE.exe"}, versionArgs: []string{"--version"},
-		hint: "Download from github.com/nilaoda/N_m3u8DL-RE", capabilities: []string{"hls", "dash"}},
+		hint: "Download from github.com/nilaoda/N_m3u8DL-RE", downloadURL: "https://github.com/nilaoda/N_m3u8DL-RE/releases", install: "Download the latest release and add N_m3u8DL-RE to PATH", capabilities: []string{"hls", "dash"}},
 	{id: "aria2c", name: "aria2", category: "Ingest", binaries: []string{"aria2c"}, versionArgs: []string{"--version"},
-		hint: "winget install aria2.aria2", capabilities: []string{"downloader"}},
+		hint: "winget install aria2.aria2", downloadURL: "https://aria2.github.io/", install: "winget install aria2.aria2", capabilities: []string{"downloader"}},
 	{id: "sox", name: "SoX", category: "Audio", binaries: []string{"sox"}, versionArgs: []string{"--version"},
-		hint: "winget install SoX.SoX", capabilities: []string{"audio-effects"}},
+		hint: "winget install SoX.SoX", downloadURL: "https://sox.sourceforge.net/", install: "winget install SoX.SoX", capabilities: []string{"audio-effects"}},
 	{id: "opusenc", name: "opusenc", category: "Audio", binaries: []string{"opusenc"}, versionArgs: []string{"--version"},
-		hint: "Install opus-tools", capabilities: []string{"opus"}},
+		hint: "Install opus-tools", downloadURL: "https://opus-codec.org/downloads/", install: "Install opus-tools and add opusenc to PATH", capabilities: []string{"opus"}},
 	{id: "flac", name: "flac", category: "Audio", binaries: []string{"flac"}, versionArgs: []string{"--version"},
-		hint: "winget install Xiph.FLAC", capabilities: []string{"flac"}},
+		hint: "winget install Xiph.FLAC", downloadURL: "https://xiph.org/flac/download.html", install: "winget install Xiph.FLAC", capabilities: []string{"flac"}},
 	{id: "lame", name: "LAME", category: "Audio", binaries: []string{"lame"}, versionArgs: []string{"--version"},
-		hint: "winget install LAME.LAME", capabilities: []string{"mp3"}},
+		hint: "winget install LAME.LAME", downloadURL: "https://lame.sourceforge.io/", install: "winget install LAME.LAME", capabilities: []string{"mp3"}},
 	{id: "ab-av1", name: "ab-av1", category: "Quality", binaries: []string{"ab-av1"}, versionArgs: []string{"--version"},
-		hint: "cargo install ab-av1", capabilities: []string{"crf-search", "vmaf"}},
+		hint: "cargo install ab-av1", downloadURL: "https://github.com/alexheretic/ab-av1", install: "cargo install ab-av1", capabilities: []string{"crf-search", "vmaf"}},
 	{id: "av1an", name: "Av1an", category: "Encoding", binaries: []string{"av1an"}, versionArgs: []string{"--version"},
-		hint: "cargo install av1an", capabilities: []string{"chunked-encode", "scene-detection"}},
+		hint: "cargo install av1an", downloadURL: "https://github.com/master-of-zen/Av1an", install: "cargo install av1an", capabilities: []string{"chunked-encode", "scene-detection"}},
 	{id: "vspipe", name: "VapourSynth vspipe", category: "Encoding", binaries: []string{"vspipe"}, versionArgs: []string{"--version"},
-		hint: "winget install VapourSynth.VapourSynth", capabilities: []string{"frames", "restoration"}},
+		hint: "winget install VapourSynth.VapourSynth", downloadURL: "https://www.vapoursynth.com/doc/installation.html", install: "winget install VapourSynth.VapourSynth", capabilities: []string{"frames", "restoration"}},
 	{id: "x264", name: "x264", category: "Encoders", binaries: []string{"x264"}, versionArgs: []string{"--version"},
-		hint: "Optional standalone encoder", capabilities: []string{"h264"}},
+		hint: "Optional standalone encoder", downloadURL: "https://www.videolan.org/developers/x264.html", install: "Download a build and add x264 to PATH", capabilities: []string{"h264"}},
 	{id: "x265", name: "x265", category: "Encoders", binaries: []string{"x265"}, versionArgs: []string{"--version"},
-		hint: "Optional standalone encoder", capabilities: []string{"h265"}},
+		hint: "Optional standalone encoder", downloadURL: "https://www.x265.org/downloads/", install: "Download a build and add x265 to PATH", capabilities: []string{"h265"}},
 	{id: "rav1e", name: "rav1e", category: "Encoders", binaries: []string{"rav1e"}, versionArgs: []string{"--version"},
-		hint: "cargo install rav1e", capabilities: []string{"av1"}},
+		hint: "cargo install rav1e", downloadURL: "https://github.com/xiph/rav1e", install: "cargo install rav1e", capabilities: []string{"av1"}},
 	{id: "svt-av1", name: "SVT-AV1", category: "Encoders", binaries: []string{"SvtAv1EncApp"}, versionArgs: []string{"--version"},
-		hint: "FFmpeg's libsvtav1 is usually enough", capabilities: []string{"av1"}},
+		hint: "FFmpeg's libsvtav1 is usually enough", downloadURL: "https://gitlab.com/AOMediaCodec/SVT-AV1", install: "Use FFmpeg's libsvtav1, or build SvtAv1EncApp", capabilities: []string{"av1"}},
 	{id: "handbrake", name: "HandBrakeCLI", category: "Encoders", binaries: []string{"HandBrakeCLI"}, versionArgs: []string{"--version"},
-		hint: "winget install HandBrake.HandBrake", capabilities: []string{"presets", "encode"}},
+		hint: "winget install HandBrake.HandBrake", downloadURL: "https://handbrake.fr/downloads.php", install: "winget install HandBrake.HandBrake", capabilities: []string{"presets", "encode"}},
 	{id: "gstreamer", name: "GStreamer", category: "Frameworks", binaries: []string{"gst-launch-1.0"}, versionArgs: []string{"--version"},
-		hint: "winget install GStreamer.GStreamer", capabilities: []string{"pipelines", "live"}},
+		hint: "winget install GStreamer.GStreamer", downloadURL: "https://gstreamer.freedesktop.org/download/", install: "winget install GStreamer.GStreamer", capabilities: []string{"pipelines", "live"}},
 	{id: "melt", name: "MLT melt", category: "Frameworks", binaries: []string{"melt"}, versionArgs: []string{"--version"},
-		hint: "Install MLT / Shotcut", capabilities: []string{"editing", "compositing"}},
+		hint: "Install MLT / Shotcut", downloadURL: "https://www.mltframework.org/download/", install: "Install MLT or Shotcut and add melt to PATH", capabilities: []string{"editing", "compositing"}},
 }
 
 // Detect resolves every known tool. Missing tools are reported, not treated as
@@ -159,6 +163,8 @@ func build(ctx context.Context, item spec, override string) Tool {
 		Category:     item.category,
 		Available:    false,
 		Hint:         item.hint,
+		DownloadURL:  item.downloadURL,
+		Install:      item.install,
 		Capabilities: append([]string(nil), item.capabilities...),
 	}
 	if path := resolve(item, override); path != "" {
