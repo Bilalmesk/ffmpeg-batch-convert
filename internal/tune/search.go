@@ -71,18 +71,53 @@ func searchCRF(low, high int, target float64, evaluate func(int) (Score, error))
 	return best, scores, nil
 }
 
-// needsSoftwareRerun reports whether a hardware measurement survived the
-// latch. The pinned full encode uses software, so those scores cannot be kept.
+// needsSoftwareRerun reports whether any hardware measurement survived the
+// latch. A candidate can mix encoders when a retry happens partway through its
+// samples, so per-sample encoders matter too.
 func needsSoftwareRerun(latched bool, scores []Score) bool {
 	if !latched {
 		return false
 	}
+	hardware := func(encoder string) bool {
+		return encoder != "" && encoder != string(ffmpeg.EncoderSoftware) && encoder != "mixed"
+	}
 	for _, score := range scores {
-		if score.Encoder != "" && score.Encoder != string(ffmpeg.EncoderSoftware) {
+		if hardware(score.Encoder) {
 			return true
+		}
+		for _, sample := range score.PerSample {
+			if hardware(sample.Encoder) {
+				return true
+			}
 		}
 	}
 	return false
+}
+
+// candidateEncoder summarises the encoders used for one CRF's samples.
+func candidateEncoder(perSample []SampleScore) string {
+	if len(perSample) == 0 {
+		return ""
+	}
+	encoder := perSample[0].Encoder
+	for _, sample := range perSample[1:] {
+		if sample.Encoder != encoder {
+			return "mixed"
+		}
+	}
+	return encoder
+}
+
+// runSearchWithLatch runs the search and repeats it once on software when the
+// latch left a hardware measurement behind. useSoftware must switch the
+// evaluator to software before it returns.
+func runSearchWithLatch(low, high int, target float64, evaluate func(int) (Score, error), latched *bool, useSoftware func()) (int, []Score, error) {
+	best, scores, err := searchCRF(low, high, target, evaluate)
+	if needsSoftwareRerun(*latched, scores) {
+		useSoftware()
+		best, scores, err = searchCRF(low, high, target, evaluate)
+	}
+	return best, scores, err
 }
 
 // measuredScore turns a quality result into a finite score. PSNR reports inf
@@ -238,7 +273,6 @@ func search(ctx context.Context, opts Options) (*Report, error) {
 			if !latched && build.EncoderFamily != ffmpeg.EncoderSoftware {
 				measured = string(build.EncoderFamily)
 			}
-			result.Encoder = string(build.EncoderFamily)
 			measureCtx, measureCancel := context.WithTimeout(ctx, quality.Timeout(sample.DurationMs))
 			measurement, err := quality.Measure(measureCtx, quality.Request{
 				Reference: sample.Path, Candidate: out, Metric: opts.Metric, Threads: opts.Threads,
@@ -256,22 +290,24 @@ func search(ctx context.Context, opts Options) (*Report, error) {
 			size := statSize(out)
 			_ = os.Remove(out)
 			totalBytes += size
-			result.PerSample = append(result.PerSample, SampleScore{StartMs: sample.StartMs, Score: sampleScore, Bytes: size})
+			result.PerSample = append(result.PerSample, SampleScore{
+				StartMs: sample.StartMs, Score: sampleScore, Bytes: size,
+				Encoder: string(build.EncoderFamily),
+			})
 		}
 		result.Score = candidateScore(result.PerSample)
+		result.Encoder = candidateEncoder(result.PerSample)
 		result.MeanBytes = totalBytes / int64(len(samples))
 		emit(opts, Event{Kind: "score", CRF: crf, Score: result.Score, MeanBytes: result.MeanBytes})
 		return result, nil
 	}
 
-	best, scores, err := searchCRF(minCRF, maxCRF, opts.Target, evaluate)
-	if needsSoftwareRerun(latched, scores) {
+	best, scores, err := runSearchWithLatch(minCRF, maxCRF, opts.Target, evaluate, &latched, func() {
 		searchCfg.Encoder = "software"
 		measured = "software"
 		emit(opts, Event{Kind: "rerun", Message: "re-measuring on software"})
 		warnings = append(warnings, "re-measured every candidate on software after the hardware latch")
-		best, scores, err = searchCRF(minCRF, maxCRF, opts.Target, evaluate)
-	}
+	})
 	if err != nil {
 		return nil, err
 	}

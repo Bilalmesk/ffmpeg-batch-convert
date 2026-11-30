@@ -223,8 +223,8 @@ Search flags:
   --min SCORE              Target (default: 93 VMAF, 0.95 SSIM, 40 PSNR)
   --samples N              Sample clips (default: 3, max 10)
   --sample-seconds N       Seconds per sample (default: 8, max 60)
-  --min-crf N              Search lower bound
-  --max-crf N              Search upper bound
+  --min-crf N              Search lower bound (1–63)
+  --max-crf N              Search upper bound (1–63)
   --threads N              VMAF threads
   --search-only            Do not encode the full file
   --keep-samples           Keep the sample folder

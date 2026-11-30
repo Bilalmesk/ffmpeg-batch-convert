@@ -1,7 +1,9 @@
 package tune
 
 import (
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/quality"
@@ -70,6 +72,15 @@ func TestMeasuredScoreTreatsInfinitePSNRAsPerfect(t *testing.T) {
 	}
 }
 
+func TestCandidateEncoder(t *testing.T) {
+	if got := candidateEncoder([]SampleScore{{Encoder: "qsv"}, {Encoder: "qsv"}}); got != "qsv" {
+		t.Fatalf("encoder = %q, want qsv", got)
+	}
+	if got := candidateEncoder([]SampleScore{{Encoder: "qsv"}, {Encoder: "software"}}); got != "mixed" {
+		t.Fatalf("encoder = %q, want mixed", got)
+	}
+}
+
 func TestNeedsSoftwareRerun(t *testing.T) {
 	if needsSoftwareRerun(false, []Score{{Encoder: "qsv"}}) {
 		t.Fatal("hardware scores without a latch should not rerun")
@@ -79,6 +90,52 @@ func TestNeedsSoftwareRerun(t *testing.T) {
 	}
 	if needsSoftwareRerun(true, []Score{{Encoder: "software"}}) {
 		t.Fatal("software-only scores should not rerun")
+	}
+	mixed := Score{
+		Encoder:   "mixed",
+		PerSample: []SampleScore{{Encoder: "qsv"}, {Encoder: "software"}},
+	}
+	if !needsSoftwareRerun(true, []Score{mixed}) {
+		t.Fatal("a mixed candidate must be re-measured")
+	}
+}
+
+func TestRunSearchWithLatchRerunsMixedCandidate(t *testing.T) {
+	latched := false
+	software := false
+	calls := 0
+	evaluate := func(crf int) (Score, error) {
+		calls++
+		if !software {
+			latched = true
+			return Score{
+				CRF: crf, Score: 100, Encoder: "mixed",
+				PerSample: []SampleScore{{Encoder: "qsv"}, {Encoder: "software"}},
+			}, nil
+		}
+		return Score{CRF: crf, Score: 95, Encoder: "software",
+			PerSample: []SampleScore{{Encoder: "software"}}}, nil
+	}
+	best, scores, err := runSearchWithLatch(20, 20, 90, evaluate, &latched, func() { software = true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if best != 20 || calls != 2 {
+		t.Fatalf("best = %d, calls = %d, want 20 and 2", best, calls)
+	}
+	if scores[0].Encoder != "software" || scores[0].Score != 95 {
+		t.Fatalf("rerun score = %+v", scores[0])
+	}
+}
+
+func TestReportJSONCarriesLatch(t *testing.T) {
+	data, err := json.Marshal(Report{Latched: true, Warnings: []string{"hardware failed"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	if !strings.Contains(text, `"latched":true`) || !strings.Contains(text, `"warnings":["hardware failed"]`) {
+		t.Fatalf("report JSON = %s", text)
 	}
 }
 

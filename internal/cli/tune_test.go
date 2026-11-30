@@ -85,10 +85,13 @@ func TestTuneSearchOnlyJSON(t *testing.T) {
 func TestTuneRejectsOutOfRangeFlags(t *testing.T) {
 	tests := [][]string{
 		{"clip.mkv", "--samples", "100"},
+		{"clip.mkv", "--sample-seconds", "NaN"},
 		{"clip.mkv", "--sample-seconds", "0.5"},
 		{"clip.mkv", "--min", "NaN"},
 		{"clip.mkv", "--threads", "-1"},
+		{"clip.mkv", "--min-crf", "0"},
 		{"clip.mkv", "--min-crf", "70"},
+		{"clip.mkv", "--min-crf", "30", "--max-crf", "20"},
 		{"clip.mkv", "--mode", "remux"},
 	}
 	for _, args := range tests {

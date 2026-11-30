@@ -64,7 +64,8 @@ func cmdTune(args []string, style term.Style) int {
 		fmt.Fprintf(os.Stderr, "%s --samples must be between 1 and 10\n", style.Red("error:"))
 		return 2
 	}
-	if seen["sample-seconds"] && (opts.sampleSeconds < 1 || opts.sampleSeconds > 60) {
+	if seen["sample-seconds"] && (math.IsNaN(opts.sampleSeconds) || math.IsInf(opts.sampleSeconds, 0) ||
+		opts.sampleSeconds < 1 || opts.sampleSeconds > 60) {
 		fmt.Fprintf(os.Stderr, "%s --sample-seconds must be between 1 and 60\n", style.Red("error:"))
 		return 2
 	}
@@ -72,12 +73,16 @@ func cmdTune(args []string, style term.Style) int {
 		fmt.Fprintf(os.Stderr, "%s --min must be a positive finite score\n", style.Red("error:"))
 		return 2
 	}
-	if seen["min-crf"] && (opts.minCRF < 0 || opts.minCRF > 63) {
-		fmt.Fprintf(os.Stderr, "%s --min-crf must be between 0 and 63\n", style.Red("error:"))
+	if seen["min-crf"] && (opts.minCRF < 1 || opts.minCRF > 63) {
+		fmt.Fprintf(os.Stderr, "%s --min-crf must be between 1 and 63\n", style.Red("error:"))
 		return 2
 	}
-	if seen["max-crf"] && (opts.maxCRF < 0 || opts.maxCRF > 63) {
-		fmt.Fprintf(os.Stderr, "%s --max-crf must be between 0 and 63\n", style.Red("error:"))
+	if seen["max-crf"] && (opts.maxCRF < 1 || opts.maxCRF > 63) {
+		fmt.Fprintf(os.Stderr, "%s --max-crf must be between 1 and 63\n", style.Red("error:"))
+		return 2
+	}
+	if seen["min-crf"] && seen["max-crf"] && opts.minCRF > opts.maxCRF {
+		fmt.Fprintf(os.Stderr, "%s --min-crf cannot be greater than --max-crf\n", style.Red("error:"))
 		return 2
 	}
 	if seen["threads"] && opts.threads < 0 {
@@ -119,6 +124,8 @@ func cmdTune(args []string, style term.Style) int {
 				fmt.Printf("  crf %-3d score %.3f %10s\n", event.CRF, event.Score, units.Bytes(event.MeanBytes))
 			case "latch":
 				fmt.Printf("  %s %s\n", style.Yellow("warning:"), event.Message)
+			case "rerun":
+				fmt.Printf("  %s %s\n", style.Dim("rerun"), event.Message)
 			}
 		},
 	}
@@ -163,9 +170,6 @@ func printTuneReport(report *tune.Report, style term.Style) {
 	encoder := report.MeasuredEncoder
 	if encoder == "" {
 		encoder = "software"
-	}
-	for _, warning := range report.Warnings {
-		fmt.Printf("  %s %s\n", style.Yellow("warning:"), warning)
 	}
 	fmt.Printf("\n  %s %s · target %g · chosen CRF %d · %s · est. %s\n",
 		style.Dim("tune"), report.Metric, report.Target, report.ChosenCRF, encoder, humanTuneBytes(report.EstimatedBytes))

@@ -33,8 +33,9 @@ type Options struct {
 
 // Sample is one extracted reference clip.
 type Sample struct {
-	// StartMs is the requested source-relative start. Stream copy can begin at
-	// an earlier keyframe; DurationMs is the probed length of the actual clip.
+	// StartMs is the source-relative keyframe where the clip actually starts.
+	// Stream copy cannot begin mid-GOP, so this can be earlier than requested;
+	// DurationMs is the probed length of the actual clip.
 	StartMs    int64           `json:"startMs"`
 	DurationMs int64           `json:"durationMs"`
 	Path       string          `json:"path,omitempty"`
@@ -46,6 +47,7 @@ type SampleScore struct {
 	StartMs int64   `json:"startMs"`
 	Score   float64 `json:"score"`
 	Bytes   int64   `json:"bytes"`
+	Encoder string  `json:"encoder,omitempty"`
 }
 
 // Score is one CRF evaluation.

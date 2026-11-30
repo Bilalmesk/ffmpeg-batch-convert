@@ -6,12 +6,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/config"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/ffmpeg"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/mediainfo"
+	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/quality"
 )
 
 func TestSamplePositions(t *testing.T) {
@@ -126,7 +128,21 @@ func TestExtractSamplesShortCoversWholeFile(t *testing.T) {
 	}
 }
 
-func TestExtractSamplesSparseKeyframesAreBounded(t *testing.T) {
+func tuneFirstFrameMD5(t *testing.T, tool ffmpeg.Tool, path string) string {
+	t.Helper()
+	out, err := exec.Command(tool.FFmpeg, "-v", "error", "-i", path, "-frames:v", "1", "-f", "md5", "-").Output()
+	if err != nil {
+		t.Fatalf("hash first frame of %s: %v", path, err)
+	}
+	text := strings.TrimSpace(string(out))
+	if index := strings.Index(text, "MD5="); index >= 0 {
+		return strings.TrimSpace(text[index+4:])
+	}
+	t.Fatalf("no MD5 in ffmpeg output: %q", text)
+	return ""
+}
+
+func TestExtractSamplesSparseKeyframesUseActualStart(t *testing.T) {
 	tool := tuneTestTool(t)
 	input, info := tuneTestClip(t, tool, 20, 1000)
 	samples, err := extractSamples(context.Background(),
@@ -134,11 +150,29 @@ func TestExtractSamplesSparseKeyframesAreBounded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if samples[0].StartMs != 9000 {
-		t.Fatalf("start = %dms, want 9000", samples[0].StartMs)
+	if samples[0].StartMs != 0 {
+		t.Fatalf("start = %dms, want the actual keyframe at 0", samples[0].StartMs)
 	}
 	if samples[0].DurationMs < 1000 || samples[0].DurationMs > 3000 {
 		t.Fatalf("sample = %dms, want a bounded ~2s window", samples[0].DurationMs)
+	}
+	sourceHash := tuneFirstFrameMD5(t, tool, input)
+	sampleHash := tuneFirstFrameMD5(t, tool, samples[0].Path)
+	if sourceHash != sampleHash {
+		t.Fatalf("sample starts on a different frame: source %s, sample %s", sourceHash, sampleHash)
+	}
+}
+
+func TestExtractSamplesMergesRepeatedKeyframes(t *testing.T) {
+	tool := tuneTestTool(t)
+	input, info := tuneTestClip(t, tool, 20, 1000)
+	samples, err := extractSamples(context.Background(),
+		Options{Input: input, Samples: 3, SampleSeconds: 1, Tool: tool}, info, info.DurationMs, 0, tuneTestWork(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(samples) != 1 || samples[0].StartMs != 0 {
+		t.Fatalf("samples = %+v, want one merged window at keyframe 0", samples)
 	}
 }
 
@@ -161,5 +195,37 @@ func TestExtractSamplesUsesTrimOffset(t *testing.T) {
 	}
 	if samples[0].DurationMs < 1000 || samples[0].DurationMs > 3000 {
 		t.Fatalf("sample = %dms, want ~2s", samples[0].DurationMs)
+	}
+}
+
+func TestSearchHonoursTrimStart(t *testing.T) {
+	tool := tuneTestTool(t)
+	input, _ := tuneTestClip(t, tool, 20, 10)
+	cfg := config.Default()
+	cfg.Mode = config.ModeEncode
+	cfg.VideoCodec = "h264"
+	cfg.Encoder = "software"
+	cfg.Preset = "ultrafast"
+	cfg.TrimStart = "00:00:10"
+	report, err := Search(context.Background(), Options{
+		Input: input, Config: cfg, Metric: quality.MetricSSIM, Target: 0.5,
+		Samples: 1, SampleSeconds: 1, MinCRF: 36, MaxCRF: 36,
+		Tool: tool, WorkDir: filepath.Join(t.TempDir(), "work"), KeepSamples: true,
+		Encoders: map[string]bool{}, Usable: map[string]bool{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Samples) != 1 {
+		t.Fatalf("samples = %d, want 1", len(report.Samples))
+	}
+	if report.Samples[0].StartMs < 10000 || report.Samples[0].StartMs > 20000 {
+		t.Fatalf("sample start = %dms, want inside the trimmed range", report.Samples[0].StartMs)
+	}
+	if report.ChosenCRF != 36 {
+		t.Fatalf("chosen CRF = %d, want 36", report.ChosenCRF)
+	}
+	if len(report.Warnings) != 0 {
+		t.Fatalf("unexpected warnings: %v", report.Warnings)
 	}
 }
