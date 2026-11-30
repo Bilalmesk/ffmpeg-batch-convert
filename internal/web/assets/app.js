@@ -2963,7 +2963,14 @@
     const installed = state.tools.filter((tool) => tool.available).length;
     const missing = state.tools.length - installed;
     $("#toolsSummary").textContent = `${installed} of ${state.tools.length} installed · ${missing} missing`;
-    const visible = state.tools.filter((tool) => !state.toolsMissingOnly || !tool.available);
+    const order = ["Core", "Muxing", "Packaging", "Analysis", "Ingest", "Audio", "Quality", "Encoding", "Encoders", "Frameworks"];
+    const rank = (tool) => {
+      const index = order.indexOf(tool.category);
+      return index < 0 ? order.length : index;
+    };
+    const visible = [...state.tools]
+      .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
+      .filter((tool) => !state.toolsMissingOnly || !tool.available);
     let category = "";
     visible.forEach((tool) => {
       if (tool.category !== category) {
