@@ -100,7 +100,10 @@ func Build(req BuildRequest) BuildResult {
 				}
 			}
 		case audioCodec == "copy":
-			if info != nil && isMP4(cfg.Format) && !allAudioCompatible(audioStreams) {
+			if cfg.Mode == config.ModeEncode && cfg.AudioChannels != "auto" {
+				args = append(args, "-c:a", "aac", "-b:a", cfg.AudioRate)
+				warn("downmix requires re-encoding audio; using AAC %s", cfg.AudioRate)
+			} else if info != nil && isMP4(cfg.Format) && !allAudioCompatible(audioStreams) {
 				reasons := incompatibleAudioCodecs(audioStreams)
 				args = append(args, "-c:a", "aac", "-b:a", cfg.AudioRate)
 				warn("audio codec %s is not MP4-friendly; re-encoding audio to AAC %s", strings.Join(reasons, ", "), cfg.AudioRate)
@@ -116,6 +119,29 @@ func Build(req BuildRequest) BuildResult {
 			}
 		default:
 			args = append(args, "-c:a", "copy")
+		}
+		if cfg.Mode == config.ModeEncode && cfg.AudioChannels != "auto" {
+			switch cfg.AudioChannels {
+			case "stereo":
+				args = append(args, "-ac", "2")
+			case "mono":
+				args = append(args, "-ac", "1")
+			}
+		}
+	}
+
+	// ---- Video filters, colour and HDR ---------------------------------
+	if cfg.Mode == config.ModeEncode {
+		policy := ResolveVideoPolicy(cfg, info)
+		if filters := videoFilters(cfg, info, policy, res.EncoderFamily); len(filters) > 0 {
+			args = append(args, "-vf", strings.Join(filters, ","))
+		}
+		args = append(args, colorArgs(cfg, info, policy)...)
+		if info != nil && info.HDR && policy.HDRMode == "tonemap" {
+			res.Warnings = append(res.Warnings, "HDR source tonemapped to SDR (bt709)")
+		}
+		if info != nil && info.Video != nil && cfg.EvenDimensions && (info.Video.Width%2 != 0 || info.Video.Height%2 != 0) {
+			res.Warnings = append(res.Warnings, fmt.Sprintf("odd source dimensions %dx%d padded to even", info.Video.Width, info.Video.Height))
 		}
 	}
 
