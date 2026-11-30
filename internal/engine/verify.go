@@ -85,7 +85,7 @@ func validateOutput(cfg config.Config, source, output *mediainfo.Info) error {
 		}
 	}
 
-	if expected := expectedDurationMs(cfg, source); expected > 0 {
+	if expected := EffectiveDurationMs(cfg, source); expected > 0 {
 		if output.DurationMs <= 0 {
 			return fmt.Errorf("output duration is unknown")
 		}
@@ -119,32 +119,10 @@ func validateOutput(cfg config.Config, source, output *mediainfo.Info) error {
 // EffectiveDurationMs is the expected output duration after trimming. It is
 // exported so workflow convert steps use the same progress denominator.
 func EffectiveDurationMs(cfg config.Config, source *mediainfo.Info) int64 {
-	return expectedDurationMs(cfg, source)
-}
-
-func expectedDurationMs(cfg config.Config, source *mediainfo.Info) int64 {
-	if source == nil || source.DurationMs <= 0 {
+	if source == nil {
 		return 0
 	}
-	start, _ := units.ParseTimecode(cfg.TrimStart)
-	end, _ := units.ParseTimecode(cfg.TrimEnd)
-	if cfg.TrimEnd != "" {
-		if end.Milliseconds() > source.DurationMs {
-			end = time.Duration(source.DurationMs) * time.Millisecond
-		}
-		if end > start {
-			return (end - start).Milliseconds()
-		}
-		return 0
-	}
-	if start > 0 {
-		expected := source.DurationMs - start.Milliseconds()
-		if expected > 0 {
-			return expected
-		}
-		return 0
-	}
-	return source.DurationMs
+	return cfg.EffectiveDurationMs(source.DurationMs)
 }
 
 func evenUp(value int) int {

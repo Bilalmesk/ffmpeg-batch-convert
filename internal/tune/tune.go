@@ -15,7 +15,6 @@ import (
 // Options configures one tune search.
 type Options struct {
 	Input         string
-	OutputDir     string
 	Config        config.Config
 	Metric        quality.Metric
 	Target        float64
@@ -34,6 +33,8 @@ type Options struct {
 
 // Sample is one extracted reference clip.
 type Sample struct {
+	// StartMs is the requested source-relative start. Stream copy can begin at
+	// an earlier keyframe; DurationMs is the probed length of the actual clip.
 	StartMs    int64           `json:"startMs"`
 	DurationMs int64           `json:"durationMs"`
 	Path       string          `json:"path,omitempty"`
@@ -52,6 +53,7 @@ type Score struct {
 	CRF       int           `json:"crf"`
 	Score     float64       `json:"score"`
 	MeanBytes int64         `json:"meanBytes"`
+	Encoder   string        `json:"encoder,omitempty"`
 	PerSample []SampleScore `json:"perSample"`
 }
 
@@ -64,17 +66,20 @@ type Report struct {
 	MeasuredEncoder string         `json:"measuredEncoder"`
 	EstimatedBytes  int64          `json:"estimatedBytes"`
 	WorkDir         string         `json:"workDir,omitempty"`
+	Latched         bool           `json:"latched,omitempty"`
+	Warnings        []string       `json:"warnings,omitempty"`
 	Samples         []Sample       `json:"samples"`
 	Scores          []Score        `json:"scores"`
 }
 
 // Event is one search progress line.
 type Event struct {
-	Kind    string
-	CRF     int
-	Score   float64
-	Message string
-	At      time.Time
+	Kind      string
+	CRF       int
+	Score     float64
+	MeanBytes int64
+	Message   string
+	At        time.Time
 }
 
 func emit(opts Options, event Event) {

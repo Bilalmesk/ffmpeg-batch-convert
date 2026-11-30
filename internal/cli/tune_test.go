@@ -82,6 +82,22 @@ func TestTuneSearchOnlyJSON(t *testing.T) {
 	}
 }
 
+func TestTuneRejectsOutOfRangeFlags(t *testing.T) {
+	tests := [][]string{
+		{"clip.mkv", "--samples", "100"},
+		{"clip.mkv", "--sample-seconds", "0.5"},
+		{"clip.mkv", "--min", "NaN"},
+		{"clip.mkv", "--threads", "-1"},
+		{"clip.mkv", "--min-crf", "70"},
+		{"clip.mkv", "--mode", "remux"},
+	}
+	for _, args := range tests {
+		if code := cmdTune(args, term.Style{}); code != 2 {
+			t.Errorf("cmdTune(%v) = %d, want 2", args, code)
+		}
+	}
+}
+
 func TestTuneFullJSONIncludesRun(t *testing.T) {
 	input := tuneTestClip(t)
 	dir := filepath.Dir(input)
@@ -98,10 +114,8 @@ func TestTuneFullJSONIncludesRun(t *testing.T) {
 		t.Fatalf("tune exited %d: %s", code, data)
 	}
 	var document struct {
-		Tune struct {
-			ChosenCRF int `json:"chosenCrf"`
-		} `json:"tune"`
-		Run *struct {
+		ChosenCRF int `json:"chosenCrf"`
+		Run       *struct {
 			Verified int `json:"verified"`
 			Config   struct {
 				CRF int `json:"crf"`
@@ -117,7 +131,7 @@ func TestTuneFullJSONIncludesRun(t *testing.T) {
 	if document.Run.Verified != 1 {
 		t.Errorf("verified = %d, want 1: %s", document.Run.Verified, data)
 	}
-	if document.Run.Config.CRF != document.Tune.ChosenCRF {
-		t.Errorf("encode CRF %d != chosen CRF %d", document.Run.Config.CRF, document.Tune.ChosenCRF)
+	if document.Run.Config.CRF != document.ChosenCRF {
+		t.Errorf("encode CRF %d != chosen CRF %d", document.Run.Config.CRF, document.ChosenCRF)
 	}
 }

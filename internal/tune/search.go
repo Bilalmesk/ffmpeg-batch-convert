@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -65,9 +66,48 @@ func searchCRF(low, high int, target float64, evaluate func(int) (Score, error))
 		}
 	}
 	if best < 0 {
-		return -1, scores, fmt.Errorf("quality target %.2f was not reached (best %.2f)", target, bestScore)
+		return -1, scores, fmt.Errorf("quality target %g was not reached (best %g)", target, bestScore)
 	}
 	return best, scores, nil
+}
+
+// needsSoftwareRerun reports whether a hardware measurement survived the
+// latch. The pinned full encode uses software, so those scores cannot be kept.
+func needsSoftwareRerun(latched bool, scores []Score) bool {
+	if !latched {
+		return false
+	}
+	for _, score := range scores {
+		if score.Encoder != "" && score.Encoder != string(ffmpeg.EncoderSoftware) {
+			return true
+		}
+	}
+	return false
+}
+
+// measuredScore turns a quality result into a finite score. PSNR reports inf
+// for identical frames, which JSON cannot represent; 100 is above every target.
+func measuredScore(result quality.Result) float64 {
+	if result.Infinite {
+		return 100
+	}
+	return result.Score
+}
+
+func candidateScore(perSample []SampleScore) float64 {
+	if len(perSample) == 0 {
+		return 0
+	}
+	min := math.Inf(1)
+	for _, sample := range perSample {
+		if sample.Score < min {
+			min = sample.Score
+		}
+	}
+	if math.IsInf(min, 1) {
+		return 100
+	}
+	return min
 }
 
 func search(ctx context.Context, opts Options) (*Report, error) {
@@ -112,9 +152,17 @@ func search(ctx context.Context, opts Options) (*Report, error) {
 	if err != nil {
 		return nil, fmt.Errorf("probe input: %w", err)
 	}
-	duration := effectiveDuration(opts.Config, info.DurationMs)
+	duration := opts.Config.EffectiveDurationMs(info.DurationMs)
 	if duration <= 0 {
 		return nil, errors.New("cannot tune a file with unknown duration")
+	}
+	trimStart, _ := units.ParseTimecode(opts.Config.TrimStart)
+	offsetMs := trimStart.Milliseconds()
+	if offsetMs < 0 {
+		offsetMs = 0
+	}
+	if offsetMs > info.DurationMs {
+		offsetMs = info.DurationMs
 	}
 
 	workDir, err := newWorkDir(opts.WorkDir)
@@ -125,7 +173,7 @@ func search(ctx context.Context, opts Options) (*Report, error) {
 	if !keep {
 		defer removeWorkDir(workDir)
 	}
-	samples, err := extractSamples(ctx, opts, info, duration, workDir)
+	samples, err := extractSamples(ctx, opts, info, duration, offsetMs, workDir)
 	if err != nil {
 		return nil, err
 	}
@@ -147,19 +195,26 @@ func search(ctx context.Context, opts Options) (*Report, error) {
 
 	latched := false
 	measured := ""
+	var warnings []string
 	evaluate := func(crf int) (Score, error) {
 		cfg := searchCfg
 		cfg.CRF = crf
 		result := Score{CRF: crf}
 		var totalBytes int64
-		var minScore = 101.0
 		for i, sample := range samples {
 			out := filepath.Join(workDir, fmt.Sprintf("crf-%d-sample-%02d.mkv", crf, i))
 			build := ffmpeg.Build(ffmpeg.BuildRequest{
 				Cfg: cfg, Input: sample.Path, Output: out,
 				Info: sample.Info, Encoders: opts.Encoders, Usable: opts.Usable,
 			})
-			if _, err := opts.Tool.Run(ctx, build.Args, ffmpeg.RunOptions{}); err != nil {
+			runSample := func(build ffmpeg.BuildResult) error {
+				runCtx, runCancel := context.WithTimeout(ctx, quality.Timeout(sample.DurationMs))
+				defer runCancel()
+				_, err := opts.Tool.Run(runCtx, build.Args, ffmpeg.RunOptions{})
+				return err
+			}
+			if err := runSample(build); err != nil {
+				hardwareErr := err
 				if build.EncoderFamily != ffmpeg.EncoderSoftware && cfg.EncoderFallback && !latched {
 					latched = true
 					measured = "software"
@@ -169,21 +224,27 @@ func search(ctx context.Context, opts Options) (*Report, error) {
 						Cfg: cfg, Input: sample.Path, Output: out,
 						Info: sample.Info, Encoders: opts.Encoders, Usable: opts.Usable,
 					})
-					emit(opts, Event{Kind: "latch", Message: "hardware sample failed; measuring software"})
-					if _, err := opts.Tool.Run(ctx, build.Args, ffmpeg.RunOptions{}); err != nil {
-						return result, fmt.Errorf("sample CRF %d: %w", crf, err)
+					message := fmt.Sprintf("hardware sample failed: %v; switched to software", err)
+					warnings = append(warnings, message)
+					emit(opts, Event{Kind: "latch", Message: message})
+					if retryErr := runSample(build); retryErr != nil {
+						return result, fmt.Errorf("sample CRF %d: hardware attempt failed: %v; software retry failed: %w\ncommand: %s",
+							crf, hardwareErr, retryErr, build.Command)
 					}
 				} else {
-					return result, fmt.Errorf("sample CRF %d: %w", crf, err)
+					return result, fmt.Errorf("sample CRF %d: %w\ncommand: %s", crf, err, build.Command)
 				}
 			}
 			if !latched && build.EncoderFamily != ffmpeg.EncoderSoftware {
 				measured = string(build.EncoderFamily)
 			}
-			measurement, err := quality.Measure(ctx, quality.Request{
+			result.Encoder = string(build.EncoderFamily)
+			measureCtx, measureCancel := context.WithTimeout(ctx, quality.Timeout(sample.DurationMs))
+			measurement, err := quality.Measure(measureCtx, quality.Request{
 				Reference: sample.Path, Candidate: out, Metric: opts.Metric, Threads: opts.Threads,
 				FFmpeg: opts.Tool.FFmpeg, ReferenceFilter: referenceFilter,
 			})
+			measureCancel()
 			if err != nil {
 				_ = os.Remove(out)
 				if errors.Is(err, quality.ErrUnsupported) {
@@ -191,21 +252,26 @@ func search(ctx context.Context, opts Options) (*Report, error) {
 				}
 				return result, err
 			}
+			sampleScore := measuredScore(measurement)
 			size := statSize(out)
 			_ = os.Remove(out)
 			totalBytes += size
-			if measurement.Score < minScore {
-				minScore = measurement.Score
-			}
-			result.PerSample = append(result.PerSample, SampleScore{StartMs: sample.StartMs, Score: measurement.Score, Bytes: size})
+			result.PerSample = append(result.PerSample, SampleScore{StartMs: sample.StartMs, Score: sampleScore, Bytes: size})
 		}
-		result.Score = minScore
+		result.Score = candidateScore(result.PerSample)
 		result.MeanBytes = totalBytes / int64(len(samples))
-		emit(opts, Event{Kind: "score", CRF: crf, Score: result.Score})
+		emit(opts, Event{Kind: "score", CRF: crf, Score: result.Score, MeanBytes: result.MeanBytes})
 		return result, nil
 	}
 
 	best, scores, err := searchCRF(minCRF, maxCRF, opts.Target, evaluate)
+	if needsSoftwareRerun(latched, scores) {
+		searchCfg.Encoder = "software"
+		measured = "software"
+		emit(opts, Event{Kind: "rerun", Message: "re-measuring on software"})
+		warnings = append(warnings, "re-measured every candidate on software after the hardware latch")
+		best, scores, err = searchCRF(minCRF, maxCRF, opts.Target, evaluate)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +291,7 @@ func search(ctx context.Context, opts Options) (*Report, error) {
 	report := &Report{
 		Input: opts.Input, Metric: opts.Metric, Target: opts.Target,
 		ChosenCRF: best, MeasuredEncoder: measured, Scores: scores,
-		Samples: samples,
+		Samples: samples, Latched: latched, Warnings: warnings,
 	}
 	if report.MeasuredEncoder == "" {
 		report.MeasuredEncoder = "software"
@@ -242,21 +308,6 @@ func search(ctx context.Context, opts Options) (*Report, error) {
 		}
 	}
 	return report, nil
-}
-
-func effectiveDuration(cfg config.Config, duration int64) int64 {
-	if duration <= 0 {
-		return 0
-	}
-	start, _ := units.ParseTimecode(cfg.TrimStart)
-	end, _ := units.ParseTimecode(cfg.TrimEnd)
-	if end > start {
-		return (end - start).Milliseconds()
-	}
-	if start > 0 {
-		return duration - start.Milliseconds()
-	}
-	return duration
 }
 
 func statSize(path string) int64 {

@@ -240,3 +240,32 @@ func TestResolvePathExplicit(t *testing.T) {
 		t.Fatalf("ResolvePath = %q, want %q", got, want)
 	}
 }
+
+func TestEffectiveDurationMs(t *testing.T) {
+	tests := []struct {
+		name   string
+		start  string
+		end    string
+		source int64
+		want   int64
+	}{
+		{"no trim", "", "", 100000, 100000},
+		{"trim start", "00:00:10", "", 100000, 90000},
+		{"trim end", "", "00:00:20", 100000, 20000},
+		{"trim both", "00:00:10", "00:00:20", 100000, 10000},
+		{"end past source", "", "00:00:30", 20000, 20000},
+		{"start past source", "00:00:20", "", 10000, 0},
+		{"end before start", "00:00:10", "00:00:05", 100000, 0},
+		{"unknown source", "", "", 0, 0},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := Default()
+			cfg.TrimStart = test.start
+			cfg.TrimEnd = test.end
+			if got := cfg.EffectiveDurationMs(test.source); got != test.want {
+				t.Fatalf("EffectiveDurationMs = %d, want %d", got, test.want)
+			}
+		})
+	}
+}

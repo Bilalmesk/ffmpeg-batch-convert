@@ -298,6 +298,35 @@ var aspectPattern = regexp.MustCompile(`^[1-9][0-9]{0,3}:[1-9][0-9]{0,3}$`)
 var extPattern = regexp.MustCompile(`^[a-z0-9]{1,10}$`)
 var audioLanguagePattern = regexp.MustCompile(`^[a-z]{2,3}(-[a-z]{2,4})?$`)
 
+// EffectiveDurationMs returns the output duration after trimming. TrimEnd is
+// clamped to the source duration, so a trim past the end does not invent
+// content. An invalid or empty range returns zero.
+func (c Config) EffectiveDurationMs(sourceMs int64) int64 {
+	if sourceMs <= 0 {
+		return 0
+	}
+	start, _ := units.ParseTimecode(c.TrimStart)
+	end, _ := units.ParseTimecode(c.TrimEnd)
+	startMs := start.Milliseconds()
+	endMs := end.Milliseconds()
+	if c.TrimEnd != "" {
+		if endMs > sourceMs {
+			endMs = sourceMs
+		}
+		if endMs > startMs {
+			return endMs - startMs
+		}
+		return 0
+	}
+	if startMs > 0 {
+		if remaining := sourceMs - startMs; remaining > 0 {
+			return remaining
+		}
+		return 0
+	}
+	return sourceMs
+}
+
 // Validate returns an error describing every invalid setting.
 func (c Config) Validate() error {
 	var problems []string

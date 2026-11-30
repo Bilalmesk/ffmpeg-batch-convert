@@ -3,16 +3,19 @@ package cli
 import (
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
 
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/config"
+	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/engine"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/ffmpeg"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/quality"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/term"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/tune"
+	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/units"
 )
 
 type tuneOptions struct {
@@ -57,6 +60,30 @@ func cmdTune(args []string, style term.Style) int {
 		fmt.Fprintf(os.Stderr, "%s tune always uses encode mode\n", style.Red("error:"))
 		return 2
 	}
+	if seen["samples"] && (opts.samples < 1 || opts.samples > 10) {
+		fmt.Fprintf(os.Stderr, "%s --samples must be between 1 and 10\n", style.Red("error:"))
+		return 2
+	}
+	if seen["sample-seconds"] && (opts.sampleSeconds < 1 || opts.sampleSeconds > 60) {
+		fmt.Fprintf(os.Stderr, "%s --sample-seconds must be between 1 and 60\n", style.Red("error:"))
+		return 2
+	}
+	if seen["min"] && (opts.target <= 0 || math.IsNaN(opts.target) || math.IsInf(opts.target, 0)) {
+		fmt.Fprintf(os.Stderr, "%s --min must be a positive finite score\n", style.Red("error:"))
+		return 2
+	}
+	if seen["min-crf"] && (opts.minCRF < 0 || opts.minCRF > 63) {
+		fmt.Fprintf(os.Stderr, "%s --min-crf must be between 0 and 63\n", style.Red("error:"))
+		return 2
+	}
+	if seen["max-crf"] && (opts.maxCRF < 0 || opts.maxCRF > 63) {
+		fmt.Fprintf(os.Stderr, "%s --max-crf must be between 0 and 63\n", style.Red("error:"))
+		return 2
+	}
+	if seen["threads"] && opts.threads < 0 {
+		fmt.Fprintf(os.Stderr, "%s --threads cannot be negative\n", style.Red("error:"))
+		return 2
+	}
 	cfg, configPath, err := resolveConvertOptionsInMode(fs, &opts.convertOptions, config.ModeEncode)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s %v\n", style.Red("error:"), err)
@@ -89,7 +116,7 @@ func cmdTune(args []string, style term.Style) int {
 			}
 			switch event.Kind {
 			case "score":
-				fmt.Printf("  crf %-3d score %.3f\n", event.CRF, event.Score)
+				fmt.Printf("  crf %-3d score %.3f %10s\n", event.CRF, event.Score, units.Bytes(event.MeanBytes))
 			case "latch":
 				fmt.Printf("  %s %s\n", style.Yellow("warning:"), event.Message)
 			}
@@ -119,10 +146,17 @@ func cmdTune(args []string, style term.Style) int {
 		quiet.quiet = true
 		quiet.silent = true
 		code, final := runBatchWithResult(cfg, configPath, []string{input}, &quiet, style)
-		writeJSON(map[string]any{"tune": report, "run": final})
+		writeJSON(tuneDocument{Report: report, Run: final})
 		return code
 	}
 	return runBatch(cfg, configPath, []string{input}, &opts.convertOptions, style)
+}
+
+// tuneDocument keeps the tune report fields at the top level, matching the
+// search-only document, and adds the engine snapshot under run.
+type tuneDocument struct {
+	*tune.Report
+	Run *engine.RunSnapshot `json:"run"`
 }
 
 func printTuneReport(report *tune.Report, style term.Style) {
@@ -130,7 +164,10 @@ func printTuneReport(report *tune.Report, style term.Style) {
 	if encoder == "" {
 		encoder = "software"
 	}
-	fmt.Printf("\n  %s %s · target %.2f · chosen CRF %d · %s · est. %s\n",
+	for _, warning := range report.Warnings {
+		fmt.Printf("  %s %s\n", style.Yellow("warning:"), warning)
+	}
+	fmt.Printf("\n  %s %s · target %g · chosen CRF %d · %s · est. %s\n",
 		style.Dim("tune"), report.Metric, report.Target, report.ChosenCRF, encoder, humanTuneBytes(report.EstimatedBytes))
 	if report.WorkDir != "" {
 		fmt.Printf("  %s %s\n", style.Dim("samples"), report.WorkDir)
