@@ -13,6 +13,7 @@ Commands:
   rename     Change file extensions without re-muxing
   scan       List convertible files in a folder
   probe      Inspect streams, duration and size of one file
+  analyze    Deep media report with warnings and recommendations
   serve      Open the local web dashboard
   doctor     Verify FFmpeg, encoders, config and output folders
   verify     Check outputs against a report manifest (size + SHA-256)
@@ -173,6 +174,20 @@ Flags:
 
 Example:
   ffbatch probe episode.ts
+`
+
+const analyzeUsage = `Report media facts, risks and recommendations.
+
+Usage:
+  ffbatch analyze [flags] <file> [file...]
+
+Flags:
+  --json               Print an array of analysis reports
+  --config FILE        Use a specific ffbatch.json
+  --no-color           Disable ANSI colours
+
+Example:
+  ffbatch analyze recording.mkv --json
 `
 
 const serveUsage = `Start the local FFmpeg dashboard.
