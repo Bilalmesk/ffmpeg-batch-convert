@@ -101,6 +101,20 @@ func cmdTune(args []string, style term.Style) int {
 		fmt.Fprintf(os.Stderr, "%s metric must be vmaf, ssim or psnr\n", style.Red("error:"))
 		return 2
 	}
+	if seen["min-crf"] || seen["max-crf"] {
+		codecMin, codecMax := tune.DefaultCRFRange(cfg.VideoCodec)
+		if seen["min-crf"] {
+			codecMin = opts.minCRF
+		}
+		if seen["max-crf"] {
+			codecMax = opts.maxCRF
+		}
+		if codecMin > codecMax {
+			fmt.Fprintf(os.Stderr, "%s CRF range %d-%d is invalid for %s\n",
+				style.Red("error:"), codecMin, codecMax, cfg.VideoCodec)
+			return 2
+		}
+	}
 	tool, err := ffmpeg.Locate(cfg.FFmpegPath, cfg.FFprobePath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s %v\n", style.Red("error:"), err)

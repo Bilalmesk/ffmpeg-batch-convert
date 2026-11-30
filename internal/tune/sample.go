@@ -53,39 +53,68 @@ func samplePositions(durationMs int64, sampleSeconds float64, count int) []int64
 	return positions
 }
 
-// keyframeNear returns the source keyframe closest to targetMs within
-// [minMs, maxMs]. FFprobe starts the interval at the keyframe before the
-// requested time, and a 30-second window covers the usual GOP sizes. If the
-// probe fails or finds nothing, the requested time is used as a fallback.
-func keyframeNear(ctx context.Context, tool ffmpeg.Tool, input string, index int, targetMs, minMs, maxMs int64) int64 {
-	interval := fmt.Sprintf("%.3f%%+30", float64(targetMs)/1000)
+// containerStartMs returns the container start timestamp. FFprobe packet
+// timestamps are on that timeline while -ss and the sample report are
+// content-relative, so selection must subtract this origin.
+func containerStartMs(ctx context.Context, tool ffmpeg.Tool, input string) (int64, error) {
+	probeCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(probeCtx, tool.FFprobe,
+		"-v", "error", "-show_entries", "format=start_time", "-of", "csv=p=0", input)
+	out, err := cmd.Output()
+	if err != nil {
+		return 0, fmt.Errorf("probe container start: %w", err)
+	}
+	text := strings.TrimSpace(string(out))
+	if text == "" || text == "N/A" {
+		return 0, nil
+	}
+	seconds, err := strconv.ParseFloat(text, 64)
+	if err != nil {
+		return 0, nil
+	}
+	return int64(math.Round(seconds * 1000)), nil
+}
+
+// keyframeNear returns the content-relative source keyframe closest to
+// targetMs within [minMs, maxMs). FFprobe reports packet timestamps on the
+// container timeline, so originMs is added for the interval and subtracted
+// from each packet. The interval starts at the keyframe before the requested
+// time, and a 30-second window covers the usual GOP sizes.
+func keyframeNear(ctx context.Context, tool ffmpeg.Tool, input string, index int, targetMs, minMs, maxMs, originMs int64) (int64, error) {
+	queryMs := targetMs + originMs
+	if queryMs < 0 {
+		queryMs = 0
+	}
+	interval := fmt.Sprintf("%.3f%%+30", float64(queryMs)/1000)
 	probeCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(probeCtx, tool.FFprobe,
 		"-v", "error",
 		"-read_intervals", interval,
-		"-select_streams", fmt.Sprintf("v:%d", index),
-		"-show_entries", "packet=pts_time,flags",
+		"-select_streams", "v",
+		"-show_entries", "packet=stream_index,pts_time,flags",
 		"-of", "csv=p=0",
 		input)
 	out, err := cmd.Output()
 	if err != nil {
-		return targetMs
+		return 0, fmt.Errorf("probe keyframes: %w", err)
 	}
-	best := targetMs
+	wantStream := strconv.Itoa(index)
+	best := int64(0)
 	bestDistance := int64(math.MaxInt64)
 	found := false
 	for _, line := range strings.Split(string(out), "\n") {
 		fields := strings.Split(strings.TrimSpace(line), ",")
-		if len(fields) < 2 || !strings.Contains(fields[1], "K") {
+		if len(fields) < 3 || fields[0] != wantStream || !strings.Contains(fields[2], "K") {
 			continue
 		}
-		seconds, err := strconv.ParseFloat(fields[0], 64)
+		seconds, err := strconv.ParseFloat(fields[1], 64)
 		if err != nil {
 			continue
 		}
-		ms := int64(math.Round(seconds * 1000))
-		if ms < minMs || ms > maxMs {
+		ms := int64(math.Round(seconds*1000)) - originMs
+		if ms < minMs || ms >= maxMs {
 			continue
 		}
 		distance := ms - targetMs
@@ -97,9 +126,9 @@ func keyframeNear(ctx context.Context, tool ffmpeg.Tool, input string, index int
 		}
 	}
 	if !found {
-		return targetMs
+		return 0, fmt.Errorf("no keyframe inside the requested sample range")
 	}
-	return best
+	return best, nil
 }
 
 // extractSamples copies short windows out of the source. offsetMs is the
@@ -116,6 +145,10 @@ func extractSamples(ctx context.Context, opts Options, info *mediainfo.Info, dur
 	if info.Video == nil || info.Video.FPS <= 0 {
 		return nil, errors.New("cannot determine the video frame rate for bounded sample extraction")
 	}
+	originMs, err := containerStartMs(ctx, opts.Tool, opts.Input)
+	if err != nil {
+		return nil, err
+	}
 	sampleMs := int64(opts.SampleSeconds * 1000)
 	if sampleMs <= 0 {
 		sampleMs = 8000
@@ -131,7 +164,10 @@ func extractSamples(ctx context.Context, opts Options, info *mediainfo.Info, dur
 		if maxStart > info.DurationMs {
 			maxStart = info.DurationMs
 		}
-		start = keyframeNear(ctx, opts.Tool, opts.Input, index, offsetMs+start, offsetMs, maxStart)
+		start, err := keyframeNear(ctx, opts.Tool, opts.Input, index, offsetMs+start, offsetMs, maxStart, originMs)
+		if err != nil {
+			return nil, fmt.Errorf("sample %d: %w", len(samples)+1, err)
+		}
 		if used[start] {
 			continue
 		}
@@ -166,10 +202,10 @@ func extractSamples(ctx context.Context, opts Options, info *mediainfo.Info, dur
 		}
 		args = append(args, "-map", fmt.Sprintf("0:%d", index), "-c:v", "copy", "-an", path)
 		extractCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-		_, err := opts.Tool.Run(extractCtx, args, ffmpeg.RunOptions{})
+		_, runErr := opts.Tool.Run(extractCtx, args, ffmpeg.RunOptions{})
 		cancel()
-		if err != nil {
-			return nil, fmt.Errorf("extract sample %d: %w", len(samples)+1, err)
+		if runErr != nil {
+			return nil, fmt.Errorf("extract sample %d: %w", len(samples)+1, runErr)
 		}
 		probeCtx, probeCancel := context.WithTimeout(ctx, 2*time.Minute)
 		probed, err := mediainfo.Probe(probeCtx, opts.Tool.FFprobe, path)

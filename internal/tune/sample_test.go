@@ -2,6 +2,7 @@ package tune
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -142,6 +143,22 @@ func tuneFirstFrameMD5(t *testing.T, tool ffmpeg.Tool, path string) string {
 	return ""
 }
 
+func tuneFrameMD5At(t *testing.T, tool ffmpeg.Tool, path string, startMs int64) string {
+	t.Helper()
+	out, err := exec.Command(tool.FFmpeg, "-v", "error",
+		"-ss", fmt.Sprintf("%.3f", float64(startMs)/1000), "-i", path,
+		"-frames:v", "1", "-f", "md5", "-").Output()
+	if err != nil {
+		t.Fatalf("hash frame at %dms of %s: %v", startMs, path, err)
+	}
+	text := strings.TrimSpace(string(out))
+	if index := strings.Index(text, "MD5="); index >= 0 {
+		return strings.TrimSpace(text[index+4:])
+	}
+	t.Fatalf("no MD5 in ffmpeg output: %q", text)
+	return ""
+}
+
 func TestExtractSamplesSparseKeyframesUseActualStart(t *testing.T) {
 	tool := tuneTestTool(t)
 	input, info := tuneTestClip(t, tool, 20, 1000)
@@ -173,6 +190,89 @@ func TestExtractSamplesMergesRepeatedKeyframes(t *testing.T) {
 	}
 	if len(samples) != 1 || samples[0].StartMs != 0 {
 		t.Fatalf("samples = %+v, want one merged window at keyframe 0", samples)
+	}
+}
+
+func TestExtractSamplesAudioFirstStream(t *testing.T) {
+	tool := tuneTestTool(t)
+	video, _ := tuneTestClip(t, tool, 20, 10)
+	dir := filepath.Dir(video)
+	audio := filepath.Join(dir, "audio.wav")
+	if out, err := exec.Command(tool.FFmpeg, "-hide_banner", "-loglevel", "error", "-y",
+		"-f", "lavfi", "-i", "sine=frequency=440:duration=20", "-c:a", "pcm_s16le", audio).CombinedOutput(); err != nil {
+		t.Fatalf("generate audio: %v: %s", err, out)
+	}
+	input := filepath.Join(dir, "audio-first.mkv")
+	if out, err := exec.Command(tool.FFmpeg, "-hide_banner", "-loglevel", "error", "-y",
+		"-i", audio, "-i", video, "-map", "0:a", "-map", "1:v",
+		"-c:a", "aac", "-c:v", "copy", "-shortest", input).CombinedOutput(); err != nil {
+		t.Fatalf("mux audio-first clip: %v: %s", err, out)
+	}
+	probeCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	info, err := mediainfo.Probe(probeCtx, tool.FFprobe, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Video == nil || info.Video.Index == 0 {
+		t.Skip("the muxer did not place video after audio")
+	}
+	samples, err := extractSamples(context.Background(),
+		Options{Input: input, Samples: 1, SampleSeconds: 1, Tool: tool}, info, info.DurationMs, 0, tuneTestWork(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if samples[0].StartMs < 8500 || samples[0].StartMs > 10500 {
+		t.Fatalf("start = %dms, want a keyframe near 9.5s", samples[0].StartMs)
+	}
+}
+
+func TestExtractSamplesContainerStartTime(t *testing.T) {
+	tool := tuneTestTool(t)
+	dense, _ := tuneTestClip(t, tool, 20, 10)
+	dir := filepath.Dir(dense)
+	input := filepath.Join(dir, "start-time.ts")
+	if out, err := exec.Command(tool.FFmpeg, "-hide_banner", "-loglevel", "error", "-y",
+		"-i", dense, "-c", "copy", "-f", "mpegts", input).CombinedOutput(); err != nil {
+		t.Fatalf("build transport stream: %v: %s", err, out)
+	}
+	probeCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	info, err := mediainfo.Probe(probeCtx, tool.FFprobe, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin, err := containerStartMs(context.Background(), tool, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if origin == 0 {
+		t.Skip("this muxer wrote a zero start_time")
+	}
+	samples, err := extractSamples(context.Background(),
+		Options{Input: input, Samples: 1, SampleSeconds: 1, Tool: tool}, info, info.DurationMs, 0, tuneTestWork(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if samples[0].StartMs != 9000 && samples[0].StartMs != 10000 {
+		t.Fatalf("start = %dms with start_time %dms, want content-relative 9-10s", samples[0].StartMs, origin)
+	}
+	if got, want := tuneFirstFrameMD5(t, tool, samples[0].Path), tuneFrameMD5At(t, tool, input, samples[0].StartMs); got != want {
+		t.Fatalf("sample frame %s != source frame %s", got, want)
+	}
+}
+
+func TestExtractSamplesTrimWithoutKeyframeFails(t *testing.T) {
+	tool := tuneTestTool(t)
+	input, info := tuneTestClip(t, tool, 20, 1000)
+	cfg := config.Default()
+	cfg.TrimStart = "00:00:10"
+	duration := cfg.EffectiveDurationMs(info.DurationMs)
+	_, err := extractSamples(context.Background(),
+		Options{Input: input, Config: cfg, Samples: 1, SampleSeconds: 1, Tool: tool},
+		info, duration, 10000, tuneTestWork(t))
+	if err == nil || !strings.Contains(err.Error(), "no keyframe") {
+		t.Fatalf("err = %v, want a no-keyframe error", err)
 	}
 }
 

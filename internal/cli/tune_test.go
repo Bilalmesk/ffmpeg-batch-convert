@@ -101,6 +101,17 @@ func TestTuneRejectsOutOfRangeFlags(t *testing.T) {
 	}
 }
 
+func TestTuneRejectsCRFOutsideCodecRange(t *testing.T) {
+	dir := t.TempDir()
+	code := cmdTune([]string{
+		"clip.mkv", "--codec", "h264", "--min-crf", "40",
+		"--config", filepath.Join(dir, "ffbatch.json"),
+	}, term.Style{})
+	if code != 2 {
+		t.Fatalf("cmdTune = %d, want 2", code)
+	}
+}
+
 func TestTuneFullJSONIncludesRun(t *testing.T) {
 	input := tuneTestClip(t)
 	dir := filepath.Dir(input)
