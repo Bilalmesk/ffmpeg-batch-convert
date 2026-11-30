@@ -36,7 +36,13 @@ func validateOutput(cfg config.Config, source, output *mediainfo.Info) error {
 		return fmt.Errorf("output has no video stream")
 	}
 	if source != nil && source.Video != nil {
-		if output.Video.Width != source.Video.Width || output.Video.Height != source.Video.Height {
+		widthOK := output.Video.Width == source.Video.Width
+		heightOK := output.Video.Height == source.Video.Height
+		if cfg.Mode == config.ModeEncode && cfg.EvenDimensions {
+			widthOK = widthOK || output.Video.Width == evenUp(source.Video.Width)
+			heightOK = heightOK || output.Video.Height == evenUp(source.Video.Height)
+		}
+		if !widthOK || !heightOK {
 			return fmt.Errorf("resolution changed from %dx%d to %dx%d",
 				source.Video.Width, source.Video.Height, output.Video.Width, output.Video.Height)
 		}
@@ -55,6 +61,26 @@ func validateOutput(cfg config.Config, source, output *mediainfo.Info) error {
 			}
 			if !sameCodec(output.Video.Codec, expected) {
 				return fmt.Errorf("expected %s video, got %s", expected, output.Video.Codec)
+			}
+		}
+		if cfg.Mode == config.ModeEncode {
+			policy := ffmpeg.ResolveVideoPolicy(cfg, source)
+			if policy.BitDepth == 10 && output.Video.BitDepth < 10 {
+				return fmt.Errorf("expected 10-bit video, got %d-bit", output.Video.BitDepth)
+			}
+			if policy.BitDepth == 8 && output.Video.BitDepth > 8 {
+				return fmt.Errorf("expected 8-bit video, got %d-bit", output.Video.BitDepth)
+			}
+			if source.HDR && policy.HDRMode == "preserve" {
+				if output.Video.BitDepth < 10 {
+					return fmt.Errorf("HDR preservation requires 10-bit output")
+				}
+				if source.Video.ColorTransfer != "" && output.Video.ColorTransfer != "" && !strings.EqualFold(source.Video.ColorTransfer, output.Video.ColorTransfer) {
+					return fmt.Errorf("HDR transfer changed from %s to %s", source.Video.ColorTransfer, output.Video.ColorTransfer)
+				}
+			}
+			if source.HDR && policy.HDRMode == "tonemap" && output.Video.ColorTransfer != "" && !strings.EqualFold(output.Video.ColorTransfer, "bt709") {
+				return fmt.Errorf("tonemapped output still reports %s instead of bt709", output.Video.ColorTransfer)
 			}
 		}
 	}
@@ -119,6 +145,13 @@ func expectedDurationMs(cfg config.Config, source *mediainfo.Info) int64 {
 		return 0
 	}
 	return source.DurationMs
+}
+
+func evenUp(value int) int {
+	if value%2 == 0 {
+		return value
+	}
+	return value + 1
 }
 
 func sameCodec(a, b string) bool {
