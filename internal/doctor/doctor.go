@@ -35,6 +35,11 @@ type Report struct {
 	Health      ffmpeg.Health   `json:"health"`
 	Checks      []Check         `json:"checks"`
 	Encoders    map[string]bool `json:"encoders"`
+	Hardware    map[string]bool `json:"hardware"`
+}
+
+func detectHardware(encoders map[string]bool) map[string]bool {
+	return ffmpeg.HardwareFamilies(encoders)
 }
 
 // Run executes every check. It never returns an error: problems are reported as
@@ -78,6 +83,21 @@ func Run(ctx context.Context, tool ffmpeg.Tool, cfg config.Config, configPath, t
 		})
 	} else if encoders, err := tool.Encoders(ctx); err == nil {
 		report.Encoders = encoders
+		report.Hardware = detectHardware(encoders)
+		for _, family := range []string{"nvenc", "qsv", "amf", "vaapi", "videotoolbox"} {
+			if report.Hardware[family] {
+				report.Checks = append(report.Checks, Check{
+					ID: "hw-" + family, Label: "Hardware " + family, Status: "pass",
+					Detail: family + " encoder exposed by FFmpeg",
+				})
+			} else {
+				report.Checks = append(report.Checks, Check{
+					ID: "hw-" + family, Label: "Hardware " + family, Status: "warn",
+					Detail: "not exposed by this FFmpeg build",
+					Hint:   "Optional. Software encoding remains available.",
+				})
+			}
+		}
 		required := []struct{ name, label string }{
 			{"libx264", "H.264 encoder"},
 			{"aac", "AAC audio encoder"},
