@@ -14,6 +14,7 @@ import (
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/config"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/doctor"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/engine"
+	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/ffmpeg"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/state"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/studio"
 	"github.com/Bilalmesk/ffmpeg-batch-convert/internal/watch"
@@ -85,17 +86,20 @@ func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
+	encoders := s.encoderCapabilities(r.Context())
 	writeJSON(w, http.StatusOK, map[string]any{
-		"formats":        config.SupportedFormats,
-		"presets":        config.SupportedPresets,
-		"videoCodecs":    config.SupportedVideoCodecs,
-		"av1Encoders":    config.SupportedAV1Encoders,
-		"extensions":     config.DefaultExtensions(),
-		"recipes":        config.Recipes(),
-		"modes":          []string{"remux", "encode", "rename"},
-		"overwrite":      []string{"skip", "overwrite", "number", "fail"},
-		"audioCodecs":    []string{"copy", "aac", "opus", "none"},
-		"subtitleCodecs": []string{"auto", "copy", "mov_text", "none"},
+		"formats":          config.SupportedFormats,
+		"presets":          config.SupportedPresets,
+		"videoCodecs":      config.SupportedVideoCodecs,
+		"av1Encoders":      config.SupportedAV1Encoders,
+		"encoders":         encoders,
+		"hardwareEncoders": ffmpeg.HardwareFamilies(encoders),
+		"extensions":       config.DefaultExtensions(),
+		"recipes":          config.Recipes(),
+		"modes":            []string{"remux", "encode", "rename"},
+		"overwrite":        []string{"skip", "overwrite", "number", "fail"},
+		"audioCodecs":      []string{"copy", "aac", "opus", "none"},
+		"subtitleCodecs":   []string{"auto", "copy", "mov_text", "none"},
 	})
 }
 

@@ -46,7 +46,7 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 			info = probe
 		}
 	}
-	build := ffmpeg.Build(ffmpeg.BuildRequest{Cfg: cfg, Input: input, Output: output, Info: info})
+	build := ffmpeg.Build(ffmpeg.BuildRequest{Cfg: cfg, Input: input, Output: output, Info: info, Encoders: s.encoderCapabilities(r.Context())})
 	writeJSON(w, http.StatusOK, map[string]any{
 		"command":  build.Command,
 		"warnings": build.Warnings,

@@ -146,6 +146,27 @@ func encoderName(cfg config.Config, family EncoderFamily, codec string) string {
 	return ""
 }
 
+// HardwareFamilies reports which hardware families expose at least one
+// encoder in this build.
+func HardwareFamilies(encoders map[string]bool) map[string]bool {
+	families := map[string]bool{}
+	for name := range encoders {
+		switch {
+		case strings.HasSuffix(name, "_nvenc"):
+			families["nvenc"] = true
+		case strings.HasSuffix(name, "_qsv"):
+			families["qsv"] = true
+		case strings.HasSuffix(name, "_amf"):
+			families["amf"] = true
+		case strings.HasSuffix(name, "_vaapi"):
+			families["vaapi"] = true
+		case strings.HasSuffix(name, "_videotoolbox"):
+			families["videotoolbox"] = true
+		}
+	}
+	return families
+}
+
 func encoderSupports10Bit(family EncoderFamily, codec string) bool {
 	switch family {
 	case EncoderSoftware, EncoderNVENC:

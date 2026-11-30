@@ -53,6 +53,10 @@ func (s *Studio) executeWorkflow(item *state.WorkItem) {
 	s.saveWorkflowRun(run)
 
 	cfg := s.opts.Config()
+	encoders, encoderErr := s.opts.Tool.Encoders(runCtx)
+	if encoderErr != nil {
+		s.opts.Logf("warn", "encoder detection failed; using software: "+encoderErr.Error())
+	}
 	opts := workflow.Options{
 		Input:     req.Input,
 		OutputDir: req.OutputDir,
@@ -61,6 +65,7 @@ func (s *Studio) executeWorkflow(item *state.WorkItem) {
 		Vars:      req.Vars,
 		ToolPaths: cfg.Tools,
 		FFmpeg:    s.opts.Tool,
+		Encoders:  encoders,
 		RunID:     id,
 		Log: func(level, message string) {
 			s.appendWorkflowLog(run, level, message)

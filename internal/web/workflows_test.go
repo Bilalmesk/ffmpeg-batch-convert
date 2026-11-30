@@ -120,6 +120,21 @@ func TestPreviewEndpoint(t *testing.T) {
 	}
 }
 
+func TestPreviewUsesHardwareCapabilities(t *testing.T) {
+	server, _ := testServer(t)
+	server.encoders = map[string]bool{"h264_qsv": true, "libx264": true}
+	rec := request(t, server.Handler(), http.MethodPost, "/api/preview", map[string]any{"config": map[string]any{
+		"mode": "encode", "format": "mp4", "videoCodec": "h264", "encoder": "qsv",
+		"crf": 22, "preset": "fast", "overwrite": "skip", "audioCodec": "copy", "subtitleCodec": "auto",
+	}}, "application/json")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("preview: %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "h264_qsv") {
+		t.Fatalf("hardware preview: %s", rec.Body.String())
+	}
+}
+
 func TestBrowseFiles(t *testing.T) {
 	server, _ := testServer(t)
 	dir := t.TempDir()

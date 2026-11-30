@@ -167,6 +167,7 @@ func workflowRun(args []string, style term.Style) int {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	encoders, _ := tool.Encoders(ctx)
 	logf := func(level, message string) {
 		if asJSON {
 			return
@@ -194,6 +195,7 @@ func workflowRun(args []string, style term.Style) int {
 		Vars:      vars,
 		ToolPaths: cfg.Tools,
 		FFmpeg:    tool,
+		Encoders:  encoders,
 		Log:       logf,
 	})
 	if report != nil && asJSON {

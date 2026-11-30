@@ -51,6 +51,8 @@ type Server struct {
 	toolsMu    sync.Mutex
 	toolsAt    time.Time
 	tools      toolchain.Registry
+	encoderMu  sync.Mutex
+	encoders   map[string]bool
 	version    string
 	commit     string
 	startedAt  time.Time
@@ -165,6 +167,27 @@ func (s *Server) currentHealth() ffmpeg.Health {
 	s.healthMu.Lock()
 	defer s.healthMu.Unlock()
 	return s.health
+}
+
+func (s *Server) encoderCapabilities(ctx context.Context) map[string]bool {
+	s.encoderMu.Lock()
+	if s.encoders != nil {
+		cached := s.encoders
+		s.encoderMu.Unlock()
+		return cached
+	}
+	s.encoderMu.Unlock()
+	if s.tool.FFmpeg == "" {
+		return nil
+	}
+	encoders, err := s.tool.Encoders(ctx)
+	if err != nil {
+		return nil
+	}
+	s.encoderMu.Lock()
+	s.encoders = encoders
+	s.encoderMu.Unlock()
+	return encoders
 }
 
 func (s *Server) refreshHealth(ctx context.Context) ffmpeg.Health {
