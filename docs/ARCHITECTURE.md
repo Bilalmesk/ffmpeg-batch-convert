@@ -21,6 +21,7 @@ cmd/ffbatch/main.go      go-install entry point
              │    └── units
              ├── analysis
              ├── sheet
+             ├── tune
              ├── watch
              │    └── engine
              ├── state
@@ -90,6 +91,26 @@ growth. A hardware run that fails or verifies badly is retried once in software.
 
 `internal/analysis` turns deep `mediainfo` facts into warnings;
 `internal/sheet` builds the one-image contact sheet. Both are CLI-first.
+
+## Adaptive tune
+
+`internal/tune` implements `ffbatch tune`. It probes the input, computes evenly
+spaced sample positions (or one sample for short files), and extracts each as a
+stream-copy MKV so HDR metadata, bit depth and rotation survive. A binary search
+over the codec's CRF range runs `ffmpeg.Build` on every sample with the same
+encoder/HDR policy as the full encode, then scores each candidate with
+`quality.Measure`. The candidate score is the minimum across samples.
+
+`quality.Request.ReferenceFilter` applies the tonemap/pad chain to the reference
+side, so an SDR candidate is scored against a tonemapped reference instead of a
+raw HDR frame. `ffmpeg.AnalysisFilter` is the exported helper that builds it.
+
+If a hardware sample fails and the software retry succeeds, the search latches
+to software and records `measuredEncoder: "software"`; the CLI pins the full run
+to software. The full encode is not a second encoder path: `runBatchWithResult`
+runs the normal engine and returns the final `RunSnapshot` for the combined
+`--json` document. Search-only mode returns the tune report only. Tuning is
+deliberately CLI-only.
 
 ## Lifecycle of a batch
 
@@ -354,6 +375,9 @@ own config; it is validated, used for that run, and optionally persisted.
   and real runs for `ts-repair`, `mkv-preserve`, `hls-delivery`, audio extraction
   and AV1 → SSIM gate → copy. Event tests cover step ordering, report IDs and
   the finished report.
+- Tune tests cover sample positions, stream-copy extraction, binary search,
+  impossible targets, defaults, HDR reference filtering and the CLI
+  search-only/full JSON paths.
 - Hard-media tests cover HDR10/HLG/10-bit probe fixtures, rotation/VFR/chapter/
   attachment parsing, analysis warnings, encoder selection, hardware argv,
   tonemap/pad/downmix filters, colour/depth verification, a real NVENC→software

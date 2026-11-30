@@ -88,7 +88,7 @@ the snapshot endpoints after reconnecting.
 
 ```json
 {
-  "version": "0.7.0",
+  "version": "0.8.0",
   "commit": "abc1234",
   "platform": "windows/amd64",
   "go": "go1.24.0",
@@ -384,7 +384,7 @@ Runs the same checks as `ffbatch doctor`:
 ```json
 {
   "generatedAt": "...",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "platform": "windows/amd64",
   "goVersion": "go1.24.0",
   "cpus": 8,

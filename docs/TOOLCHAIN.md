@@ -77,7 +77,7 @@ supported (for example, run them on FFBatch outputs in your own scripts).
 | N_m3u8DL-RE | Fast HLS/DASH downloading | yt-dlp already covers most HLS/DASH sites; this is a specialist alternative |
 | SoX | Audio effects, resampling, normalization | Audio-only effects are a separate pipeline; FFmpeg's `loudnorm` covers simple normalization |
 | opusenc / flac / lame | Dedicated audio encoders | FFmpeg exposes libopus, FLAC and MP3 encoders; standalone encoders are useful only for exotic options |
-| ab-av1 | Automatic CRF search with VMAF | Great next step for a `ffbatch tune` command; `ffbatch quality` already provides the measurement half |
+| ab-av1 | Automatic CRF search with VMAF | Native `ffbatch tune` now covers sampled VMAF/SSIM/PSNR CRF search; ab-av1 would add a second search implementation |
 | Av1an | Chunked parallel AV1 encoding | Requires scene splitting, chunk manifests and reassembly; a separate encoding backend |
 | VapourSynth / AviSynth+ | Scripted restoration and frame-level filtering | FFmpeg can read `.vpy`/`.avs` when built with support; native integration would need script execution and sandboxing |
 | x264 / x265 / rav1e / SVT-AV1 standalone | Finer encoder control | FFmpeg's wrappers are sufficient for batch work; standalone binaries lack the same progress protocol |
@@ -111,13 +111,17 @@ reports are the integration surface.
 - FFmpeg outputs still go through the normal temporary-file, verification,
   SHA-256 and archive pipeline.
 - `ffbatch quality` is read-only and does not modify either input.
+- `ffbatch tune` writes sample encodes only to its own temporary work folder;
+  the full encode still goes through the normal temporary-file, verification,
+  hash and archive pipeline.
 
 ## Roadmap
 
-1. **`ffbatch tune`** using ab-av1 or a native VMAF search to find the best CRF.
-2. **SoX effect presets** on top of the existing audio extraction mode.
-3. **MediaInfo analyzer** for richer reports when installed.
-4. **HandBrake backend** for preset-driven encodes.
-5. **Av1an backend** for chunked parallel AV1.
-6. **VapourSynth input presets** with explicit script validation.
-7. **Streamlink live capture** as a separate long-running command.
+`ffbatch tune` shipped in 0.8.0 as a native VMAF/SSIM/PSNR CRF search. Next:
+
+1. **SoX effect presets** on top of the existing audio extraction mode.
+2. **MediaInfo analyzer** for richer reports when installed.
+3. **HandBrake backend** for preset-driven encodes.
+4. **Av1an backend** for chunked parallel AV1.
+5. **VapourSynth input presets** with explicit script validation.
+6. **Streamlink live capture** as a separate long-running command.

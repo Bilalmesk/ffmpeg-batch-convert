@@ -4,6 +4,35 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - 2026-11-30
+
+### Added
+
+- **`ffbatch tune`**: samples the real file, searches CRF against a VMAF, SSIM
+  or PSNR target with a binary search, then runs the normal verified encode at
+  the chosen value.
+- Every candidate CRF, its minimum sample score, mean sample bytes and the
+  estimated full size are reported; `--search-only` stops before the full encode
+  and `--json` includes the report (plus the final `run` snapshot when encoding).
+- **HDR-aware reference scoring**: `quality.Request.ReferenceFilter` applies the
+  same tonemap/pad chain to the reference, so an SDR candidate is scored against
+  a tonemapped reference while sample extraction stays stream-copy.
+- Hardware latch: a failed hardware sample retries in software, switches the
+  remaining search to software and pins the full encode to `encoder=software`.
+- `--keep-samples` preserves the temporary clips and their paths in the report.
+
+### Changed
+
+- `ffmpeg.AnalysisFilter` is exported for building the reference filter.
+- `runBatchWithResult` exposes the final engine snapshot for combined JSON.
+
+### Notes
+
+- Tune is CLI-only: there is no dashboard/workflow tune step, target-size mode
+  or two-pass encoding.
+- Defaults: 3 × 8-second samples; VMAF 93, SSIM 0.95, PSNR 40; H.264 CRF 16–36,
+  H.265 18–38, AV1 20–50.
+
 ## [0.7.0] - 2026-11-30
 
 ### Added

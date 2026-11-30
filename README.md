@@ -5,7 +5,7 @@
 
 **A durable local FFmpeg batch studio and workflow engine for Windows, macOS and Linux.** One Go binary, two front ends: a polished command line and a live web dashboard. Convert a folder, queue work, watch an inbox, or chain probe → convert → quality gate → mux → package → audio in one repeatable workflow.
 
-> **Latest release:** [v0.7.0 — hard media](https://github.com/Bilalmesk/ffmpeg-batch-convert/releases/tag/v0.7.0)
+> **Latest release:** [v0.8.0 — adaptive tune](https://github.com/Bilalmesk/ffmpeg-batch-convert/releases/tag/v0.8.0)
 
 **Jump to:** [What it handles](#what-it-handles) · [Install](#install) · [CLI](#quick-start-with-the-cli) · [Workflows](#quick-start-with-workflows) · [Pro toolchain](#pro-toolchain) · [Safety](#safety-model) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting)
 
@@ -34,7 +34,7 @@ FFBatch keeps the useful part — FFmpeg — and wraps it in a proper tool:
 - **Hardware and software encoding**: NVENC, QSV, AMF, VAAPI and VideoToolbox when available, with automatic software fallback. AV1, H.264 and H.265, plus MKVToolNix, MP4Box/Bento4, yt-dlp and VMAF integrations.
 - **HDR and 10-bit**: detect HDR10/HLG, preserve colour metadata and 10-bit, or tonemap to BT.709 SDR with hable/mobius/reinhard.
 - **Difficult sources**: odd dimensions are padded, rotation/VFR/multiple video/no audio/5.1 layouts are reported, and stereo/mono downmix works on encode.
-- **`ffbatch analyze`** for a deep media report, and **`ffbatch sheet`** for a whole-file contact sheet.
+- **`ffbatch analyze`** for a deep media report, **`ffbatch sheet`** for a whole-file contact sheet, and **`ffbatch tune`** to find the best CRF for a quality target.
 - **Audio extraction** to FLAC, Opus, MP3, M4A or WAV, with optional loudness normalization.
 - **Multi-step workflows** that chain probe, convert, quality gates, MKV muxing, HLS/DASH packaging, audio and copy/delete into repeatable recipes.
 - **Reports** in JSON and CSV, optional text logs.
@@ -59,6 +59,7 @@ FFBatch keeps the useful part — FFmpeg — and wraps it in a proper tool:
 | Faster encodes | `--encoder qsv` / `nvenc` / `amf` / `vaapi` / `videotoolbox` | Hardware quality with one software fallback |
 | Understand a file | `ffbatch analyze FILE --json` | Codec, HDR, rotation, VFR, audio layout, warnings |
 | Preview a file visually | `ffbatch sheet FILE --out sheet.jpg` | One contact sheet spanning the whole file |
+| Pick a CRF automatically | `ffbatch tune FILE` | Samples the file, searches VMAF/SSIM/PSNR, then runs the verified encode |
 | Dashboard on a LAN | `ffbatch serve --token ...` | Token auth, loopback by default |
 
 The dashboard now covers conversion, the durable queue, workflows, watch
@@ -86,6 +87,9 @@ marked as such instead of being silently resumed.
 Optional pro tools are detected automatically: MKVToolNix (`ffbatch mux`), GPAC
 MP4Box or Bento4 (`ffbatch package`), yt-dlp and aria2c (`ffbatch fetch`).
 `ffbatch tools` shows what is available. See [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md).
+
+`ffbatch tune` uses VMAF when the FFmpeg build includes `libvmaf`; SSIM and PSNR
+work with a normal FFmpeg build.
 
 Install FFmpeg on Windows:
 
@@ -186,6 +190,12 @@ ffbatch encode "D:\HDR\movie.mkv" --codec h264 --hdr-mode tonemap --tonemap habl
 ffbatch analyze "D:\HDR\movie.mkv" --json
 ffbatch sheet "D:\HDR\movie.mkv" --out "D:\Previews\movie.jpg" --columns 5 --rows 5
 
+# Find the CRF that meets a quality target, then run the verified encode
+ffbatch tune "D:\Archive\movie.mkv" --codec h265 --metric vmaf --min 95
+
+# Measure only, without encoding the full file
+ffbatch tune "D:\Archive\movie.mkv" --search-only --json
+
 # Professional MKV muxing: keep tracks, chapters, tags and attachments
 ffbatch mux "D:\recording.ts" --output "D:\recording.mkv" --chapters chapters.xml
 
@@ -268,6 +278,7 @@ The full schema is in [`docs/WORKFLOWS.md`](docs/WORKFLOWS.md).
 | `ffbatch probe` | Show container, duration, streams and size of one file. |
 | `ffbatch analyze` | Deep media report: HDR, bit depth, rotation, VFR, audio layout, warnings. |
 | `ffbatch sheet` | Build one contact-sheet image from a file. |
+| `ffbatch tune` | Sample a file, search CRF against a VMAF/SSIM/PSNR target, then encode it. |
 | `ffbatch serve` | Start the durable local dashboard (`--open` launches the browser, `--state DIR` moves persistent state). |
 | `ffbatch doctor` | Check FFmpeg, encoders, config and output folder. |
 | `ffbatch verify` | Verify outputs against a JSON report or probe files. |
@@ -402,6 +413,7 @@ install command when one exists. **Verify again** re-detects the toolchain and
 | `ffbatch package` | FFmpeg (always), MP4Box, Bento4 | HLS and DASH output for web/streaming |
 | `ffbatch fetch` | yt-dlp, aria2c | Download from sites and playlists before converting |
 | `ffbatch quality` | FFmpeg `libvmaf`, `ssim`, `psnr` | Prove that an encode still matches the source |
+| `ffbatch tune` | FFmpeg `libvmaf`, `ssim`, `psnr` | Sample the file and find the CRF that meets a quality target |
 
 ### AV1 encoding
 
@@ -430,6 +442,41 @@ VMAF needs an FFmpeg build with `libvmaf`. SSIM and PSNR are built into normal
 FFmpeg builds. Both files are probed, the candidate is scaled to the reference
 resolution, and only the shorter duration is compared. Exit code `1` when the
 score is below `--min`, which makes it usable in a publishing script.
+
+### Adaptive tune
+
+`ffbatch tune` answers "which CRF?" by sampling the real file instead of guessing:
+
+```powershell
+ffbatch tune "D:\Archive\movie.mkv" --codec h265
+ffbatch tune "D:\Archive\movie.mkv" --metric ssim --min 0.96 --samples 2 --sample-seconds 4
+ffbatch tune "D:\Archive\movie.mkv" --search-only --json
+```
+
+It extracts 3 × 8-second samples by stream copy (so HDR metadata, bit depth and
+rotation are preserved), encodes each CRF candidate with the same encoder/HDR
+policy as the full run, and measures the candidate against its sample. The
+candidate score is the minimum across samples; a binary search walks the codec's
+practical CRF range (H.264 16–36, H.265 18–38, AV1 20–50). Default targets are
+VMAF 93, SSIM 0.95 and PSNR 40. `--min`, `--samples` (1–10),
+`--sample-seconds` (1–60), `--min-crf`/`--max-crf` and `--threads` tune the
+search.
+
+Unless `--search-only` is set, the chosen CRF is handed to the normal engine, so
+verification, atomic commit, overwrite rules, reports, `--delete-source`,
+`--archive` and hardware fallback all still apply. `--json` emits the tune
+report; with a full encode it also includes the final `run` snapshot.
+`--search-only` stops after the report and never writes the full output.
+
+Hardware is measured, not assumed: sample encodes use the same encoder family as
+the full run. If a hardware sample fails and the software retry succeeds, the
+search switches to software for the remaining candidates and the full encode is
+pinned to `encoder=software`, so the chosen CRF is not applied to a different
+encoder. For HDR→SDR, the same tonemap filter is applied to the reference sample,
+so a tonemapped candidate is never scored against a raw HDR reference. Samples
+are temporary; `--keep-samples` keeps them and adds their paths to the report.
+A source with unknown duration fails early. There is deliberately no
+target-size/two-pass mode and no dashboard or workflow tune step.
 
 ### MKV muxing
 
@@ -485,7 +532,7 @@ for timeline editing, and **PyAV/MoviePy/OpenCV/fluent-ffmpeg/ffmpeg.wasm** are
 language-specific libraries. They are excellent at their jobs, but adding them
 to a Go batch converter would duplicate FFmpeg, bloat the binary and weaken the
 single-binary model. [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md) explains each choice
-and the roadmap (ab-av1 tuning, Av1an, VapourSynth presets).
+and the roadmap (media analysis extensions, Av1an, VapourSynth presets).
 
 ## Workflows
 
@@ -653,6 +700,7 @@ internal/
   packager/   HLS/DASH plans for FFmpeg, MP4Box and Bento4
   quality/    VMAF, SSIM and PSNR measurement
   sheet/      contact-sheet planning and rendering
+  tune/       sample extraction, CRF binary search and tune reports
   state/      versioned JSON queue, run, workflow and watch persistence
   studio/     durable queue, one execution slot, workflow runs and events
   toolchain/  optional tool detection, versions and hints
@@ -680,18 +728,18 @@ More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/API.md`](doc
 
 ### Release
 
-Current release: [v0.7.0](https://github.com/Bilalmesk/ffmpeg-batch-convert/releases/tag/v0.7.0). Tag a commit (`v0.7.0`) and push it. GitHub Actions runs tests and GoReleaser builds Windows, macOS and Linux archives with checksums. It then generates an SPDX SBOM and signed build-provenance/SBOM attestations for the archives. See [`.goreleaser.yaml`](.goreleaser.yaml).
+Current release: [v0.8.0](https://github.com/Bilalmesk/ffmpeg-batch-convert/releases/tag/v0.8.0). Tag a commit (`v0.8.0`) and push it. GitHub Actions runs tests and GoReleaser builds Windows, macOS and Linux archives with checksums. It then generates an SPDX SBOM and signed build-provenance/SBOM attestations for the archives. See [`.goreleaser.yaml`](.goreleaser.yaml).
 
 Verify a downloaded archive:
 
 ```bash
-gh attestation verify ffbatch_0.7.0_windows_amd64.zip --repo Bilalmesk/ffmpeg-batch-convert
+gh attestation verify ffbatch_0.8.0_windows_amd64.zip --repo Bilalmesk/ffmpeg-batch-convert
 ```
 
 Or install directly:
 
 ```bash
-go install github.com/Bilalmesk/ffmpeg-batch-convert/cmd/ffbatch@v0.7.0
+go install github.com/Bilalmesk/ffmpeg-batch-convert/cmd/ffbatch@v0.8.0
 ```
 
 ## Troubleshooting
