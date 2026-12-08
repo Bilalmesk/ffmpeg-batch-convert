@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#08090d">
+
+  <title>FFBatch — a durable local FFmpeg batch studio</title>
+  <meta name="description" content="FFBatch is a local, durable batch studio for FFmpeg on Windows, macOS and Linux. Convert, watch, queue, verify and deliver with one Go binary, a live dashboard and zero telemetry.">
+  <link rel="canonical" href="https://bilalmesk.github.io/ffmpeg-batch-convert/">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="FFBatch">
+  <meta property="og:title" content="FFBatch — a durable local FFmpeg batch studio">
+  <meta property="og:description" content="One Go binary. A live dashboard. A verified path from source folder to final delivery. FFmpeg batch work with a paper trail.">
+  <meta property="og:url" content="https://bilalmesk.github.io/ffmpeg-batch-convert/">
+  <meta property="og:image" content="https://bilalmesk.github.io/ffmpeg-batch-convert/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="FFBatch — FFmpeg is the engine. FFBatch is the studio.">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="FFBatch — a durable local FFmpeg batch studio">
+  <meta name="twitter:description" content="One Go binary. A live dashboard. A verified path from source folder to final delivery.">
+  <meta name="twitter:image" content="https://bilalmesk.github.io/ffmpeg-batch-convert/assets/og.png">
+
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/ibm-plex-mono-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script>document.documentElement.classList.replace('no-js', 'js');</script>
+  <script src="app.js" defer></script>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "FFBatch",
+    "applicationCategory": "MultimediaApplication",
+    "operatingSystem": "Windows, macOS, Linux",
+    "description": "A durable local FFmpeg batch studio and workflow engine with a CLI, live dashboard, verified commits and chain-of-custody reports.",
+    "url": "https://bilalmesk.github.io/ffmpeg-batch-convert/",
+    "codeRepository": "https://github.com/Bilalmesk/ffmpeg-batch-convert",
+    "license": "https://github.com/Bilalmesk/ffmpeg-batch-convert/blob/main/LICENSE",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "softwareVersion": "0.8.0"
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header" data-header>
+    <div class="wrap header-inner">
+      <a class="brand" href="#top">
+        <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+          <defs>
+            <linearGradient id="brandGradient" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#8b5cf6"/>
+              <stop offset=".55" stop-color="#6366f1"/>
+              <stop offset="1" stop-color="#22d3ee"/>
+            </linearGradient>
+          </defs>
+          <rect width="64" height="64" rx="16" fill="url(#brandGradient)"/>
+          <circle cx="32" cy="32" r="17" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="2"/>
+          <path d="M27 22.5 45 32 27 41.5Z" fill="#fff"/>
+        </svg>
+        <span class="brand-text">
+          <span class="brand-name">FFBatch</span>
+          <span class="brand-tag">FFmpeg batch studio</span>
+        </span>
+      </a>
+
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" data-nav-toggle>
+        <span class="nav-toggle-label">Menu</span>
+        <span class="nav-toggle-bars" aria-hidden="true"><span></span><span></span></span>
+      </button>
+
+      <nav class="site-nav" id="site-nav" aria-label="Primary" data-nav>
+        <ul class="nav-links">
+          <li><a href="#why">Why FFBatch</a></li>
+          <li><a href="#workflows">Workflows</a></li>
+          <li><a href="#dashboard">Dashboard</a></li>
+          <li><a href="#commands">Commands</a></li>
+          <li><a href="#safety">Safety</a></li>
+        </ul>
+        <div class="nav-actions">
+          <a class="nav-github" href="https://github.com/Bilalmesk/ffmpeg-batch-convert" rel="noopener">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2C6.48 2 2 6.58 2 12.25c0 4.53 2.87 8.37 6.84 9.73.5.1.68-.22.68-.49 0-.24-.01-1.04-.01-1.89-2.78.62-3.37-1.21-3.37-1.21-.45-1.19-1.11-1.5-1.11-1.5-.91-.64.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.89 1.57 2.34 1.12 2.91.85.09-.66.35-1.12.63-1.38-2.22-.26-4.56-1.14-4.56-5.06 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.36 9.36 0 0 1 12 6.84c.85 0 1.71.12 2.51.34 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.93-2.34 4.8-4.57 5.05.36.32.68.94.68 1.9 0 1.37-.01 2.47-.01 2.81 0 .27.18.6.69.49A10.25 10.25 0 0 0 22 12.25C22 6.58 17.52 2 12 2Z" fill="currentColor"/></svg>
+            <span>GitHub</span>
+          </a>
+          <a class="btn btn-small btn-primary" href="#install">Install</a>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="hero-grid-bg" aria-hidden="true"></div>
+      <div class="hero-glow" aria-hidden="true"></div>
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="live-dot" aria-hidden="true"></span> v0.8 <span class="eyebrow-sep">/</span> Adaptive Tune</p>
+          <h1>FFmpeg is the engine.<br><span class="grad-text">FFBatch is the studio.</span></h1>
+          <p class="lede">A durable, local batch studio for Windows, macOS and Linux. Convert a folder, watch an inbox, or run probe → convert → quality → mux → package as one repeatable workflow.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#install">
+              Install FFBatch
+              <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 10h11m0 0-4-4m4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </a>
+            <a class="btn btn-ghost" href="#dashboard">Explore the dashboard</a>
+          </div>
+          <dl class="hero-stats">
+            <div><dt>1</dt><dd>Go binary</dd></div>
+            <div><dt>22</dt><dd>commands</dd></div>
+            <div><dt>7</dt><dd>dashboard views</dd></div>
+            <div><dt>0</dt><dd>telemetry</dd></div>
+          </dl>
+        </div>
+
+        <div class="hero-visual">
+          <div class="session-card reveal">
+            <div class="session-top">
+              <span class="window-lights" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="session-title">ffbatch tune <span class="session-sub">adaptive CRF</span></span>
+              <span class="badge badge-ok"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.2 8.4 3 3L12.8 4.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> verified</span>
+            </div>
+            <div class="session-body" role="img" aria-label="Illustrative terminal session: FFBatch samples a file, searches CRF against a VMAF target, chooses CRF 24 and completes a verified encode.">
+              <pre class="terminal"><span class="t-prompt">$</span> <span class="t-cmd">ffbatch tune</span> <span class="t-arg">"movie.mkv"</span> <span class="t-flag">--codec h265</span>
+      <span class="t-flag">--metric vmaf --min 95</span>
+
+<span class="t-dim">sample</span>   3 × 8s from source keyframes
+<span class="t-dim">search</span>   crf 24 · vmaf 96.8 · 412 MB
+<span class="t-dim">search</span>   crf 22 · vmaf 97.9 · 508 MB
+<span class="t-ok">chosen</span>   crf 24 meets the target
+<span class="t-dim">encode</span>   .part written, probed, committed
+<span class="t-ok">done</span>     report + SHA-256 hashes</pre>
+            </div>
+            <div class="session-foot">
+              <div class="session-progress" aria-hidden="true"><span></span></div>
+              <div class="session-meta">
+                <span><span class="meta-dot ok"></span> verification on</span>
+                <span>1 of 1 output</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="float-card float-quality" aria-hidden="true">
+            <span class="float-label">VMAF</span>
+            <strong>96.8</strong>
+            <span class="float-note">target 95</span>
+          </div>
+          <div class="float-card float-commit" aria-hidden="true">
+            <span class="float-icon">
+              <svg viewBox="0 0 24 24"><path d="m5 12.5 4 4L19 6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            <span><strong>Atomic commit</strong><small>source left untouched</small></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="wrap hero-rail">
+        <p class="rail-label">Handles the awkward files</p>
+        <ul class="rail-list">
+          <li>HDR &amp; 10-bit</li>
+          <li>NVENC · QSV · AMF</li>
+          <li>TS timestamp repair</li>
+          <li>Multiple audio tracks</li>
+          <li>AV1 · H.264 · H.265</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section" id="why">
+      <div class="wrap">
+        <header class="section-head reveal">
+          <p class="eyebrow">Why FFBatch</p>
+          <h2>A batch tool that behaves like infrastructure.</h2>
+          <p class="section-lede">The original project was a folder of Windows <code>.bat</code> files looping over <code>ffmpeg</code>. No preview, no progress, no collision handling, no protection against half-written files. FFBatch keeps the engine and adds the parts that make it dependable.</p>
+        </header>
+
+        <div class="principles">
+          <article class="principle reveal">
+            <div class="principle-top">
+              <span class="principle-num">01</span>
+              <span class="principle-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M12 3v4m0 10v4M3 12h4m10 0h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+              </span>
+            </div>
+            <h3>Durable by default.</h3>
+            <p>Queue batches and workflows together. Pause, promote, cancel, retry. Queue, history, watched folders and the processed-file ledger all survive a restart.</p>
+            <div class="proof">
+              <span class="proof-label">Interrupted run</span>
+              <span class="proof-value warn">marked, not silently resumed</span>
+            </div>
+          </article>
+
+          <article class="principle reveal">
+            <div class="principle-top">
+              <span class="principle-num">02</span>
+              <span class="principle-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4.4 3 7.5 7 9 4-1.5 7-4.6 7-9V6l-7-3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m8.5 12 2.4 2.4 4.8-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+            </div>
+            <h3>Verified before commit.</h3>
+            <p>Every output is written to a <code>.part</code> file, probed, and compared with the plan. Codec, resolution, duration and audio-track count must match before it can replace anything.</p>
+            <div class="proof">
+              <span class="proof-label">A bad output</span>
+              <span class="proof-value ok">never replaces a good source</span>
+            </div>
+          </article>
+
+          <article class="principle reveal">
+            <div class="principle-top">
+              <span class="principle-num">03</span>
+              <span class="principle-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M4 7h10M4 12h16M4 17h8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="18" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="15" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+              </span>
+            </div>
+            <h3>Evidence that outlives the run.</h3>
+            <p>Opt-in SHA-256 hashes for sources and outputs, embedded in JSON or CSV reports. Months later, <code>ffbatch verify --manifest</code> re-checks the whole batch.</p>
+            <div class="proof">
+              <span class="proof-label">Chain of custody</span>
+              <span class="proof-value">re-checkable on demand</span>
+            </div>
+          </article>
+        </div>
+
+        <blockquote class="pull-quote reveal">
+          <p>“Verification is on by default. A truncated or malformed result is rejected and the source is left alone.”</p>
+          <cite>The safety model, in one sentence</cite>
+        </blockquote>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="workflows">
+      <div class="wrap">
+        <header class="section-head reveal">
+          <p class="eyebrow">Workflows</p>
+          <h2>One run. Every stage.</h2>
+          <p class="section-lede">Workflows are typed, verifiable pipelines — not shell scripts. Chain probe, convert, quality gates, MKV muxing, HLS/DASH packaging and audio into a recipe you can run again next week.</p>
+        </header>
+
+        <ol class="pipeline reveal" aria-label="Workflow stages">
+          <li class="pipeline-step">
+            <span class="step-node" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m16 16 4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span>
+            <span class="step-name">Probe</span>
+            <span class="step-note">understand the source</span>
+          </li>
+          <li class="pipeline-step">
+            <span class="step-node" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 5h11l3 3v11H5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m9 12 2.2 2.2L16 9.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="step-name">Convert</span>
+            <span class="step-note">remux or encode</span>
+          </li>
+          <li class="pipeline-step">
+            <span class="step-node" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 18 9 9l3 5 2.5-3.5L20 18Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M4 21h16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span>
+            <span class="step-name">Quality</span>
+            <span class="step-note">VMAF · SSIM · PSNR</span>
+          </li>
+          <li class="pipeline-step">
+            <span class="step-node" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8 5v14M16 5v14M4 12h16" fill="none" stroke="currentColor" stroke-width="1.7"/></svg></span>
+            <span class="step-name">Mux</span>
+            <span class="step-note">keep every track</span>
+          </li>
+          <li class="pipeline-step">
+            <span class="step-node" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="18" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.7"/></svg></span>
+            <span class="step-name">Package</span>
+            <span class="step-note">HLS or DASH</span>
+          </li>
+          <li class="pipeline-step">
+            <span class="step-node" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12v3m4-7v11m4-15v19m4-15v11m4-7v3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span>
+            <span class="step-name">Audio</span>
+            <span class="step-note">extract · normalize</span>
+          </li>
+        </ol>
+
+        <div class="workflow-grid">
+          <div class="workflow-copy reveal">
+            <h3>Recipes, not one-off commands.</h3>
+            <p>Start from a built-in workflow, or write one out as JSON, edit the steps and run the file. Templates, structured conditions, per-step retries and reports are built in.</p>
+            <ul class="chip-list" aria-label="Built-in workflows">
+              <li>ts-repair</li>
+              <li>av1-quality</li>
+              <li>mkv-preserve</li>
+              <li>hls-delivery</li>
+              <li>dash-delivery</li>
+              <li>audio-delivery</li>
+              <li>multi-delivery</li>
+            </ul>
+            <a class="text-link" href="https://github.com/Bilalmesk/ffmpeg-batch-convert/blob/main/docs/WORKFLOWS.md" rel="noopener">Read the workflow schema <span aria-hidden="true">→</span></a>
+          </div>
+
+          <div class="delivery-card reveal">
+            <div class="delivery-head">
+              <div>
+                <span class="kicker">built-in workflow</span>
+                <h4>multi-delivery</h4>
+              </div>
+              <span class="badge badge-plain">1 input → 3 outputs</span>
+            </div>
+            <div class="delivery-command">
+              <code><span class="t-dim">$</span> ffbatch workflow run multi-delivery --input master.mov --output Delivery</code>
+            </div>
+            <ul class="delivery-list">
+              <li>
+                <span class="file-dot h264" aria-hidden="true"></span>
+                <span class="file-main"><code>master.h264.mp4</code><small>compatibility copy</small></span>
+                <span class="file-tag">H.264</span>
+              </li>
+              <li>
+                <span class="file-dot av1" aria-hidden="true"></span>
+                <span class="file-main"><code>master.av1.mp4</code><small>quality-gated archive</small></span>
+                <span class="file-tag">AV1</span>
+              </li>
+              <li>
+                <span class="file-dot flac" aria-hidden="true"></span>
+                <span class="file-main"><code>master.flac</code><small>normalized audio</small></span>
+                <span class="file-tag">FLAC</span>
+              </li>
+            </ul>
+            <div class="delivery-foot">
+              <span><span class="meta-dot ok"></span> every output verified</span>
+              <span>one report</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="dashboard">
+      <div class="wrap">
+        <header class="section-head section-head-split reveal">
+          <div>
+            <p class="eyebrow">The dashboard</p>
+            <h2>Your whole studio, in one shell.</h2>
+          </div>
+          <p class="section-lede">Convert, Queue, Workflows, Tools, Watch, Runs and Doctor share one local interface. It is embedded in the binary with <code>go:embed</code> — no Node.js, no browser download, no cloud account.</p>
+        </header>
+
+        <div class="dashboard-shell reveal">
+          <div class="tabs" role="tablist" aria-label="Dashboard views">
+            <button class="tab" type="button" id="tab-convert" role="tab" aria-selected="true" aria-controls="panel-convert" tabindex="0" data-tab>
+              <span class="tab-index">01</span> Convert
+            </button>
+            <button class="tab" type="button" id="tab-runs" role="tab" aria-selected="false" aria-controls="panel-runs" tabindex="-1" data-tab>
+              <span class="tab-index">02</span> Runs
+            </button>
+            <button class="tab" type="button" id="tab-doctor" role="tab" aria-selected="false" aria-controls="panel-doctor" tabindex="-1" data-tab>
+              <span class="tab-index">03</span> Doctor
+            </button>
+            <button class="tab" type="button" id="tab-watch" role="tab" aria-selected="false" aria-controls="panel-watch" tabindex="-1" data-tab>
+              <span class="tab-index">04</span> Watch
+            </button>
+          </div>
+
+          <div class="tab-panels">
+            <div class="tab-panel" id="panel-convert" role="tabpanel" aria-labelledby="tab-convert" tabindex="0" data-panel>
+              <figure class="shot-figure">
+                <picture>
+                  <source srcset="assets/dashboard-convert.webp" type="image/webp">
+                  <img src="assets/dashboard-convert.png" width="1200" height="904" alt="FFBatch Convert view with a source folder, selected files, output settings and a command preview." fetchpriority="high" decoding="async">
+                </picture>
+                <figcaption>
+                  <span class="shot-label">Convert</span>
+                  <span>Pick a folder, choose a recipe, preview the exact FFmpeg command, then start. Settings are remembered.</span>
+                </figcaption>
+              </figure>
+            </div>
+
+            <div class="tab-panel" id="panel-runs" role="tabpanel" aria-labelledby="tab-runs" tabindex="0" data-panel hidden>
+              <figure class="shot-figure">
+                <picture>
+                  <source srcset="assets/dashboard-runs.webp" type="image/webp">
+                  <img src="assets/dashboard-runs.png" width="1200" height="796" alt="FFBatch Runs view showing completed jobs, live progress, verification status and report downloads." loading="lazy" decoding="async">
+                </picture>
+                <figcaption>
+                  <span class="shot-label">Runs</span>
+                  <span>Follow per-file progress and speed, inspect warnings and verification, retry only the failures, download JSON or CSV.</span>
+                </figcaption>
+              </figure>
+            </div>
+
+            <div class="tab-panel" id="panel-doctor" role="tabpanel" aria-labelledby="tab-doctor" tabindex="0" data-panel hidden>
+              <figure class="shot-figure">
+                <picture>
+                  <source srcset="assets/dashboard-doctor.webp" type="image/webp">
+                  <img src="assets/dashboard-doctor.png" width="1200" height="796" alt="FFBatch Doctor view checking FFmpeg, encoders, folder access and optional hardware." loading="lazy" decoding="async">
+                </picture>
+                <figcaption>
+                  <span class="shot-label">Doctor</span>
+                  <span>Check FFmpeg, encoders, configuration, output access and optional hardware before a run starts.</span>
+                </figcaption>
+              </figure>
+            </div>
+
+            <div class="tab-panel" id="panel-watch" role="tabpanel" aria-labelledby="tab-watch" tabindex="0" data-panel hidden>
+              <figure class="shot-figure">
+                <picture>
+                  <source srcset="assets/dashboard-watch.webp" type="image/webp">
+                  <img src="assets/dashboard-watch.png" width="1200" height="796" alt="FFBatch Watch view managing inbox folders with pause and resume controls and an activity feed." loading="lazy" decoding="async">
+                </picture>
+                <figcaption>
+                  <span class="shot-label">Watch</span>
+                  <span>Drop a recording into a folder. FFBatch waits for it to settle, then converts it with the current settings.</span>
+                </figcaption>
+              </figure>
+            </div>
+          </div>
+        </div>
+
+        <p class="dashboard-note reveal"><span class="meta-dot ok"></span> Seven views share one shell. The Queue and Workflows screens keep running work visible while you set up the next batch.</p>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="commands">
+      <div class="wrap commands-grid">
+        <div class="commands-copy reveal">
+          <p class="eyebrow">The CLI</p>
+          <h2>The command line is the source of truth.</h2>
+          <p class="section-lede">Every dashboard action maps back to an <code>ffbatch</code> command you can script, diff and review. Flags may appear before or after paths.</p>
+
+          <ul class="cmd-list">
+            <li><code>convert</code><span>Remux, encode or rename files and folders.</span></li>
+            <li><code>tune</code><span>Sample the file and search CRF against a quality target.</span></li>
+            <li><code>workflow</code><span>Run typed probe → delivery pipelines.</span></li>
+            <li><code>verify</code><span>Re-check outputs and originals from a manifest.</span></li>
+            <li><code>watch</code><span>Turn a folder into a conversion inbox.</span></li>
+            <li><code>serve</code><span>Start the durable local dashboard.</span></li>
+          </ul>
+          <a class="text-link" href="https://github.com/Bilalmesk/ffmpeg-batch-convert#commands" rel="noopener">All 22 commands in the README <span aria-hidden="true">→</span></a>
+        </div>
+
+        <div class="code-card reveal" role="group" aria-label="Example FFBatch commands">
+          <div class="code-card-head">
+            <span class="window-lights" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span>ffbatch · examples</span>
+          </div>
+          <div class="code-group">
+            <div class="code-row">
+              <div class="code-label">convert a folder</div>
+              <div class="code-line">
+                <code><span class="t-prompt">$</span> ffbatch convert "D:\Recordings" --recursive</code>
+                <button class="copy-btn" type="button" data-copy='ffbatch convert "D:\Recordings" --recursive' aria-label="Copy convert command">
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M13 5H5a1 1 0 0 0-1 1v8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                  <span class="copy-text">Copy</span>
+                </button>
+              </div>
+            </div>
+            <div class="code-row">
+              <div class="code-label">find the right CRF</div>
+              <div class="code-line">
+                <code><span class="t-prompt">$</span> ffbatch tune "movie.mkv" --codec h265 <span class="t-flag">--metric vmaf --min 95</span></code>
+                <button class="copy-btn" type="button" data-copy='ffbatch tune "movie.mkv" --codec h265 --metric vmaf --min 95' aria-label="Copy tune command">
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M13 5H5a1 1 0 0 0-1 1v8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                  <span class="copy-text">Copy</span>
+                </button>
+              </div>
+            </div>
+            <div class="code-row">
+              <div class="code-label">prove a batch later</div>
+              <div class="code-line">
+                <code><span class="t-prompt">$</span> ffbatch verify --manifest "reports\convert.json"</code>
+                <button class="copy-btn" type="button" data-copy='ffbatch verify --manifest "reports\convert.json"' aria-label="Copy verify command">
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M13 5H5a1 1 0 0 0-1 1v8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                  <span class="copy-text">Copy</span>
+                </button>
+              </div>
+            </div>
+            <div class="code-row">
+              <div class="code-label">start the studio</div>
+              <div class="code-line">
+                <code><span class="t-prompt">$</span> ffbatch serve --open</code>
+                <button class="copy-btn" type="button" data-copy="ffbatch serve --open" aria-label="Copy serve command">
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M13 5H5a1 1 0 0 0-1 1v8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                  <span class="copy-text">Copy</span>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="code-card-foot">
+            <span><span class="meta-dot ok"></span> Windows · macOS · Linux</span>
+            <span>HTTP on loopback by default</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="wrap">
+        <header class="section-head reveal">
+          <p class="eyebrow">Capabilities</p>
+          <h2>Small binary. Wide reach.</h2>
+          <p class="section-lede">The awkward parts of real media work are handled explicitly — hardware that may not work, HDR that may not map, audio that may not play, files that may still be growing.</p>
+        </header>
+
+        <div class="bento">
+          <article class="bento-card bento-wide reveal">
+            <div class="bento-head">
+              <span class="bento-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 3v4m4-4v4m-4 10v4m4-4v4M3 10h4m-4 4h4m10-4h4m-4 4h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
+              <span class="kicker">Encoders</span>
+            </div>
+            <h3>Hardware when it helps. Software when it must.</h3>
+            <p>NVENC, QSV, AMF, VAAPI and VideoToolbox are probed before they are trusted. A listed but unusable encoder is never assumed to work, and a failed hardware encode retries once in software.</p>
+            <ul class="pill-row" aria-label="Supported encoders">
+              <li>NVENC</li><li>QSV</li><li>AMF</li><li>VAAPI</li><li>VideoToolbox</li><li>libx264</li><li>libx265</li><li>SVT-AV1</li>
+            </ul>
+          </article>
+
+          <article class="bento-card reveal">
+            <div class="bento-head">
+              <span class="bento-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 4v16M4 12h16" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".45"/><path d="M7 15a6 6 0 0 1 10-6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
+              <span class="kicker">HDR</span>
+            </div>
+            <h3>Preserve it, or bring it down gently.</h3>
+            <p>Detect HDR10 and HLG, keep colour metadata and 10-bit output, or tonemap to BT.709 SDR with hable, mobius or reinhard.</p>
+          </article>
+
+          <article class="bento-card reveal">
+            <div class="bento-head">
+              <span class="bento-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 8h18M3 16h18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="9" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="15" cy="16" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></span>
+              <span class="kicker">Watch folders</span>
+            </div>
+            <h3>An inbox that waits for the file to settle.</h3>
+            <p>Drop a recording into a folder. FFBatch waits for its size and modified time to stabilise, then converts it. Growing files are ignored; archived files are never re-watched.</p>
+          </article>
+
+          <article class="bento-card reveal">
+            <div class="bento-head">
+              <span class="bento-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12v3m4-7v11m4-15v19m4-15v11m4-7v3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span>
+              <span class="kicker">Audio</span>
+            </div>
+            <h3>Extract, choose or normalize.</h3>
+            <p>FLAC, Opus, MP3, M4A and WAV, with optional loudness normalization. Keep every track, the first one, or every track in a preferred language.</p>
+          </article>
+
+          <article class="bento-card reveal">
+            <div class="bento-head">
+              <span class="bento-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h9l5 5v11H5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14 4v5h5M8 13h8M8 17h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
+              <span class="kicker">Reports</span>
+            </div>
+            <h3>Every job leaves evidence.</h3>
+            <p>JSON or CSV, optional text logs, the executed command, warnings, verification result, hashes and archive paths.</p>
+          </article>
+
+          <article class="bento-card bento-local reveal">
+            <div class="bento-head">
+              <span class="bento-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4.4 3 7.5 7 9 4-1.5 7-4.6 7-9V6l-7-3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <span class="kicker">Local by construction</span>
+            </div>
+            <h3>No account. No telemetry. Loopback by default.</h3>
+            <p>The dashboard binds to <code>127.0.0.1</code>. A non-loopback bind requires a token unless you explicitly opt out. State lives in your user config folder.</p>
+            <div class="local-tags"><span>MIT licensed</span><span>single binary</span><span>go:embed UI</span></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-safety" id="safety">
+      <div class="wrap safety-grid">
+        <div class="safety-copy reveal">
+          <p class="eyebrow">The safety model</p>
+          <h2>Nothing replaces a source until it verifies.</h2>
+          <p class="section-lede">FFBatch treats your originals as evidence, not scratch space. The commit sequence is deliberately boring — and that is the point.</p>
+
+          <ul class="check-list">
+            <li><span class="check" aria-hidden="true">✓</span><span><strong>Disk-space preflight</strong> refuses to start when the destination volume is too full for the estimated output.</span></li>
+            <li><span class="check" aria-hidden="true">✓</span><span><strong>Collision policies</strong> for skip, number, replace or fail — replace is atomic, never delete-then-hope.</span></li>
+            <li><span class="check" aria-hidden="true">✓</span><span><strong>Changed sources stay put.</strong> Size and modified time are re-checked before any archive or delete.</span></li>
+            <li><span class="check" aria-hidden="true">✓</span><span><strong>Same-file protection.</strong> An output that would overwrite its own source is refused.</span></li>
+          </ul>
+
+          <div class="safety-flags">
+            <span>verify on by default</span>
+            <span>atomic rename</span>
+            <span>archive instead of delete</span>
+          </div>
+        </div>
+
+        <div class="commit-card reveal">
+          <div class="commit-head">
+            <span class="kicker">Commit sequence</span>
+            <span class="badge badge-ok"><span class="meta-dot ok"></span> guarded</span>
+          </div>
+          <ol class="commit-flow">
+            <li>
+              <span class="flow-marker" aria-hidden="true"></span>
+              <div><span class="flow-title">Source</span><span class="flow-note">read-only · never modified first</span></div>
+              <span class="flow-state">intact</span>
+            </li>
+            <li>
+              <span class="flow-marker" aria-hidden="true"></span>
+              <div><span class="flow-title"><code>.part</code> output</span><span class="flow-note">written next to the destination</span></div>
+              <span class="flow-state">temporary</span>
+            </li>
+            <li>
+              <span class="flow-marker" aria-hidden="true"></span>
+              <div><span class="flow-title">Probe &amp; compare</span><span class="flow-note">codec · resolution · duration · audio</span></div>
+              <span class="flow-state">checked</span>
+            </li>
+            <li class="is-key">
+              <span class="flow-marker" aria-hidden="true"></span>
+              <div><span class="flow-title">Atomic commit</span><span class="flow-note">rename into place only on success</span></div>
+              <span class="flow-state ok">committed</span>
+            </li>
+            <li>
+              <span class="flow-marker" aria-hidden="true"></span>
+              <div><span class="flow-title">Archive &amp; hash</span><span class="flow-note">original moved, SHA-256 recorded</span></div>
+              <span class="flow-state">traceable</span>
+            </li>
+          </ol>
+          <div class="commit-foot">
+            <span>A failed job removes its <code>.part</code> file.</span>
+            <span class="mono">exit 1 on verify mismatch</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="install">
+      <div class="wrap">
+        <header class="section-head reveal">
+          <p class="eyebrow">Install</p>
+          <h2>Start with one binary.</h2>
+          <p class="section-lede">FFmpeg and FFprobe are the only runtime dependencies. No Node.js, no browser download, no service to sign up for.</p>
+        </header>
+
+        <div class="install-grid">
+          <div class="install-steps">
+            <article class="install-step reveal">
+              <span class="step-num">01</span>
+              <div class="step-body">
+                <h3>Install FFmpeg</h3>
+                <p>Both <code>ffmpeg</code> and <code>ffprobe</code> ship in every normal FFmpeg build and must be on <code>PATH</code>.</p>
+                <div class="os-list">
+                  <div class="os-row"><span class="os-name">Windows</span><code>winget install Gyan.FFmpeg</code></div>
+                  <div class="os-row"><span class="os-name">macOS</span><code>brew install ffmpeg</code></div>
+                  <div class="os-row"><span class="os-name">Linux</span><code>sudo apt install ffmpeg</code></div>
+                </div>
+              </div>
+            </article>
+
+            <article class="install-step reveal">
+              <span class="step-num">02</span>
+              <div class="step-body">
+                <h3>Get FFBatch</h3>
+                <p>Download a release archive, install with Go, or build from source. The binary is named <code>ffbatch</code> on every platform.</p>
+                <div class="build-options">
+                  <div class="build-row"><span>Release</span><a class="text-link" href="https://github.com/Bilalmesk/ffmpeg-batch-convert/releases" rel="noopener">Download the latest archive <span aria-hidden="true">→</span></a></div>
+                  <div class="build-row"><span>Go 1.24+</span><code>go install github.com/Bilalmesk/ffmpeg-batch-convert/cmd/ffbatch@latest</code></div>
+                  <div class="build-row"><span>Source</span><code>git clone https://github.com/Bilalmesk/ffmpeg-batch-convert.git</code></div>
+                </div>
+              </div>
+            </article>
+
+            <article class="install-step reveal">
+              <span class="step-num">03</span>
+              <div class="step-body">
+                <h3>Check, then open the studio</h3>
+                <p>Doctor verifies FFmpeg, encoders, configuration and write access before you commit a single file.</p>
+                <div class="run-commands">
+                  <code><span class="t-prompt">$</span> ffbatch doctor</code>
+                  <code><span class="t-prompt">$</span> ffbatch serve --open</code>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <aside class="install-card reveal" aria-label="First run">
+            <div class="install-card-head">
+              <span class="window-lights" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span>first run</span>
+            </div>
+            <pre class="terminal install-terminal"><span class="t-prompt">$</span> <span class="t-cmd">ffbatch doctor</span>
+
+<span class="t-dim">FFmpeg</span>        found · encoders probed
+<span class="t-dim">FFprobe</span>       found
+<span class="t-dim">Encoders</span>      x264 · x265 · svt-av1
+<span class="t-dim">Hardware</span>      nvenc available
+<span class="t-dim">Config</span>        valid
+<span class="t-dim">Output</span>        writable
+<span class="t-ok">✓ all required checks passed</span>
+
+<span class="t-prompt">$</span> <span class="t-cmd">ffbatch serve --open</span>
+<span class="t-dim">dashboard</span>   http://127.0.0.1:8765
+<span class="t-dim">state</span>       %APPDATA%\ffbatch
+<span class="t-ok">ready</span>       local only</pre>
+            <div class="install-card-foot">
+              <p>Windows 10/11 · macOS 12+ · modern Linux</p>
+              <a class="btn btn-primary btn-block" href="https://github.com/Bilalmesk/ffmpeg-batch-convert/releases" rel="noopener">Get the latest release</a>
+              <p class="fine-print">Optional pro tools — MKVToolNix, MP4Box, Bento4, yt-dlp — are detected automatically. <a href="https://github.com/Bilalmesk/ffmpeg-batch-convert/blob/main/docs/TOOLCHAIN.md" rel="noopener">Toolchain details</a></p>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-close">
+      <div class="wrap close-card reveal">
+        <div>
+          <p class="eyebrow">Ready when you are</p>
+          <h2>Give your FFmpeg batches a paper trail.</h2>
+          <p>Free, MIT licensed, and local. Start with a folder you can afford to re-encode.</p>
+        </div>
+        <div class="close-actions">
+          <a class="btn btn-primary" href="#install">Install FFBatch</a>
+          <a class="btn btn-ghost" href="https://github.com/Bilalmesk/ffmpeg-batch-convert" rel="noopener">View on GitHub</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="#top">
+          <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+            <defs>
+              <linearGradient id="footerGradient" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#8b5cf6"/>
+                <stop offset=".55" stop-color="#6366f1"/>
+                <stop offset="1" stop-color="#22d3ee"/>
+              </linearGradient>
+            </defs>
+            <rect width="64" height="64" rx="16" fill="url(#footerGradient)"/>
+            <circle cx="32" cy="32" r="17" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="2"/>
+            <path d="M27 22.5 45 32 27 41.5Z" fill="#fff"/>
+          </svg>
+          <span class="brand-text">
+            <span class="brand-name">FFBatch</span>
+            <span class="brand-tag">FFmpeg batch studio</span>
+          </span>
+        </a>
+        <p>A durable local studio for FFmpeg batch work. Built in Go, powered by FFmpeg, and quiet by default.</p>
+        <p class="footer-version"><span class="meta-dot ok"></span> v0.8 · Adaptive Tune</p>
+      </div>
+
+      <nav class="footer-col" aria-label="Product links">
+        <h3>Product</h3>
+        <ul>
+          <li><a href="#why">Why FFBatch</a></li>
+          <li><a href="#workflows">Workflows</a></li>
+          <li><a href="#dashboard">Dashboard</a></li>
+          <li><a href="#commands">Commands</a></li>
+          <li><a href="#safety">Safety model</a></li>
+        </ul>
+      </nav>
+
+      <nav class="footer-col" aria-label="Project links">
+        <h3>Project</h3>
+        <ul>
+          <li><a href="https://github.com/Bilalmesk/ffmpeg-batch-convert" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/Bilalmesk/ffmpeg-batch-convert/releases" rel="noopener">Releases</a></li>
+          <li><a href="https://github.com/Bilalmesk/ffmpeg-batch-convert/blob/main/CHANGELOG.md" rel="noopener">Changelog</a></li>
+          <li><a href="https://github.com/Bilalmesk/ffmpeg-batch-convert/issues" rel="noopener">Issues</a></li>
+          <li><a href="https://github.com/Bilalmesk/ffmpeg-batch-convert/blob/main/LICENSE" rel="noopener">MIT license</a></li>
+        </ul>
+      </nav>
+
+      <nav class="footer-col" aria-label="Documentation links">
+        <h3>Documentation</h3>
+        <ul>
+          <li><a href="https://github.com/Bilalmesk/ffmpeg-batch-convert#readme" rel="noopener">README</a></li>
+          <li><a href="https://github.com/Bilalmesk/ffmpeg-batch-convert/blob/main/docs/WORKFLOWS.md" rel="noopener">Workflow schema</a></li>
+          <li><a href="https://github.com/Bilalmesk/ffmpeg-batch-convert/blob/main/docs/TOOLCHAIN.md" rel="noopener">Toolchain</a></li>
+          <li><a href="https://github.com/Bilalmesk/ffmpeg-batch-convert/blob/main/SECURITY.md" rel="noopener">Security</a></li>
+          <li><a href="https://github.com/Bilalmesk/ffmpeg-batch-convert/blob/main/CONTRIBUTING.md" rel="noopener">Contributing</a></li>
+        </ul>
+      </nav>
+    </div>
+
+    <div class="wrap footer-bottom">
+      <p>© <span data-year>2026</span> FFBatch. MIT licensed.</p>
+      <p>Built in Go. Powered by FFmpeg. No telemetry, no accounts.</p>
+    </div>
+  </footer>
+</body>
+</html>
