@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://bilalmesk.github.io/ffmpeg-batch-convert/sitemap.xml
