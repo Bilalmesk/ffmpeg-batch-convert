@@ -264,6 +264,11 @@ func (s *Studio) SetPaused(paused bool) error {
 		s.noteStateFailure(err)
 		return err
 	}
+	if !paused {
+		s.mu.Lock()
+		s.snapshotWarning = ""
+		s.mu.Unlock()
+	}
 	queue := s.Queue()
 	s.emit(Event{Type: "queue.updated", Queue: &queue})
 	if !paused {

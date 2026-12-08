@@ -2,6 +2,7 @@ package studio
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -113,6 +114,21 @@ func TestBatchSnapshotSaveFailurePausesQueue(t *testing.T) {
 	q := s.Queue()
 	if !q.Paused || !strings.Contains(q.Warning, "snapshot") {
 		t.Fatalf("snapshot failure not surfaced: %+v", q)
+	}
+}
+
+func TestSnapshotWarningSurvivesStateSave(t *testing.T) {
+	s := newTestStudio(t)
+	s.snapshotFailure(errors.New("disk full"))
+	if err := s.saveState(); err != nil {
+		t.Fatal(err)
+	}
+	q := s.Queue()
+	if !q.Paused {
+		t.Fatal("queue resumed after snapshot failure")
+	}
+	if !strings.Contains(q.Warning, "snapshot") {
+		t.Fatalf("snapshot warning cleared by state save: %+v", q)
 	}
 }
 

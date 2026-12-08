@@ -50,6 +50,7 @@ type Studio struct {
 	pausedByErr        bool
 	warning            string
 	stateWarning       string
+	snapshotWarning    string
 	warnings           []string
 	ledger             []state.LedgerEntry
 	watchTargets       []state.WatchTarget
@@ -189,10 +190,13 @@ func (s *Studio) StatePath() string { return s.store.StatePath() }
 func (s *Studio) StateWarning() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.stateWarning
+	if s.stateWarning != "" {
+		return s.stateWarning
+	}
+	return s.snapshotWarning
 }
 
-// SaveState retries a failed state write and unpauses on success.
+// SaveState retries a failed persistence write and unpauses on success.
 func (s *Studio) SaveState() error {
 	if err := s.saveState(); err != nil {
 		return err
@@ -203,6 +207,7 @@ func (s *Studio) SaveState() error {
 		s.pausedByErr = false
 	}
 	s.stateWarning = ""
+	s.snapshotWarning = ""
 	queue := s.queueLocked()
 	s.mu.Unlock()
 	s.emit(Event{Type: "queue.updated", Queue: queue})
@@ -214,10 +219,7 @@ func (s *Studio) SaveState() error {
 func (s *Studio) Queue() QueueSnapshot {
 	s.mu.Lock()
 	paused := s.paused
-	warning := s.warning
-	if s.stateWarning != "" {
-		warning = s.stateWarning
-	}
+	warning := s.warningLocked()
 	activeItem := cloneWork(s.active)
 	items := append([]state.WorkItem(nil), s.queue...)
 	history := append([]state.WorkItem(nil), s.history...)
@@ -263,13 +265,24 @@ func (s *Studio) workView(item state.WorkItem, position int) WorkView {
 	return view
 }
 
+func (s *Studio) warningLocked() string {
+	switch {
+	case s.stateWarning != "":
+		return s.stateWarning
+	case s.snapshotWarning != "":
+		return s.snapshotWarning
+	default:
+		return s.warning
+	}
+}
+
 func (s *Studio) queueLocked() *QueueSnapshot {
 	items := make([]WorkView, 0, len(s.queue))
 	for i, item := range s.queue {
 		view := WorkView{WorkItem: item, Position: i + 1}
 		items = append(items, view)
 	}
-	return &QueueSnapshot{Paused: s.paused, Warning: s.stateWarning, Queued: items}
+	return &QueueSnapshot{Paused: s.paused, Warning: s.warningLocked(), Queued: items}
 }
 
 func (s *Studio) snapshot() state.Snapshot {
@@ -318,7 +331,7 @@ func (s *Studio) noteStateFailure(err error) {
 
 func (s *Studio) snapshotFailure(err error) {
 	s.mu.Lock()
-	s.stateWarning = "snapshot could not be saved: " + err.Error()
+	s.snapshotWarning = "snapshot could not be saved: " + err.Error()
 	if !s.paused {
 		s.pausedByErr = true
 	}
