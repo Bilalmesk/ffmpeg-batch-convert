@@ -255,12 +255,11 @@ func (s *Studio) workView(item state.WorkItem, position int) WorkView {
 	}
 	if item.Kind == state.WorkWorkflow && item.WorkflowRunID != "" {
 		s.mu.Lock()
-		run := s.workflowRuns[item.WorkflowRunID]
-		s.mu.Unlock()
-		if run != nil {
+		if run := s.workflowRuns[item.WorkflowRunID]; run != nil {
 			summary := run.Summary()
 			view.WorkflowRun = &summary
 		}
+		s.mu.Unlock()
 	}
 	return view
 }
