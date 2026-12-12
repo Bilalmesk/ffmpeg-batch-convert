@@ -76,6 +76,7 @@ func TestWorkflowFailureMapsToFailed(t *testing.T) {
 
 func TestCanceledWorkflowMapsToCanceled(t *testing.T) {
 	s := newTestStudio(t)
+	defer s.Close(context.Background())
 	s.flows = WorkflowRunnerFunc(func(ctx context.Context, _ workflow.Workflow, _ workflow.Options) (*workflow.Report, error) {
 		<-ctx.Done()
 		return &workflow.Report{ID: "wf-1", Status: "canceled"}, ctx.Err()
