@@ -73,6 +73,12 @@ func newTestStudio(t *testing.T) *Studio {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Wait for worker writes before t.TempDir removes the state directory.
+	t.Cleanup(func() {
+		if err := s.Close(context.Background()); err != nil {
+			t.Errorf("close test Studio: %v", err)
+		}
+	})
 	return s
 }
 
